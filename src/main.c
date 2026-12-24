@@ -11,6 +11,7 @@
 #include "memory.h"
 #include "slab.h"
 #include "sv39.h"
+#include "rt_scheduler.h"
 
 /* zclpos: GNU C23 freestanding kernel for QEMU virt / RV64 M-mode. */
 
@@ -74,27 +75,9 @@ _Static_assert(sizeof(Window) == 24, "Window ABI must be 24 bytes");
 
 static Window windows[WINDOW_SLOTS];
 
-typedef struct {
-    bool used;
-    bool job_active;
-    uint64_t period;
-    uint64_t budget;
-    uint64_t relative_deadline;
-    uint64_t next_release;
-    uint64_t absolute_deadline;
-    uint64_t remaining_budget;
-    uint64_t released_jobs;
-    uint64_t completed_jobs;
-    uint64_t deadline_misses;
-    uint64_t budget_exhaustions;
-} RuntimeReservation;
-
-/* One implicit-deadline reservation per task in the first EDF implementation.
- */
-static RuntimeReservation runtime_reservations[TASK_COUNT];
+/* Privilege-specific adapter state around the shared EDF policy core. */
+static RtScheduler runtime_scheduler;
 static bool runtime_initialized;
-static bool runtime_scheduler_active;
-static uint64_t runtime_last_account;
 static uint64_t runtime_dispatches;
 static uint64_t runtime_idle_entries;
 
@@ -237,70 +220,38 @@ static void kputhex(uint64_t value) {
         kputc((uint8_t)digits[(value >> (unsigned)shift) & 0x0f]);
 }
 
-static bool time_before(uint64_t a, uint64_t b) {
-    /* All scheduled intervals are below 2^63 mtime ticks. */
-    return ((a - b) >> 63) != 0;
-}
-static bool time_reached(uint64_t now, uint64_t target) {
-    return !time_before(now, target);
-}
-
 static bool runtime_all_reserved(void) {
-    for (size_t i = 0; i < TASK_COUNT; ++i)
-        if (!runtime_reservations[i].used) return false;
-    return true;
+    return rt_scheduler_all_reserved(&runtime_scheduler);
 }
 
-/* Runtime reservations are separate from the admission ABI regression table.
- * Called from trap context with MIE clear; all time values are raw mtime ticks.
+/* Runtime state is owned by the shared policy core; this adapter supplies the
+ * platform clock and retains the existing M-mode diagnostic contract.
  */
 static uint64_t runtime_reserve(size_t task_id, uint64_t period,
                                 uint64_t budget, uint64_t deadline) {
-    if (task_id >= TASK_COUNT || period == 0 || budget == 0 ||
-        deadline != period || budget > deadline || period > PERIOD_MAX)
-        return EINVAL;
-
     if (!runtime_initialized) {
-        memset(runtime_reservations, 0, sizeof(runtime_reservations));
+        rt_scheduler_init(&runtime_scheduler, TASK_COUNT, BW_CAPACITY,
+                          PERIOD_MAX);
         runtime_initialized = true;
     }
-    if (runtime_reservations[task_id].used) return EBUSY;
 
-    uint64_t used = 0;
-    for (size_t i = 0; i < TASK_COUNT; ++i) {
-        if (runtime_reservations[i].used) {
-            used += charge_bw(runtime_reservations[i].budget,
-                              runtime_reservations[i].period);
-        }
-    }
-    if (used + charge_bw(budget, period) > BW_CAPACITY) return EBUSY;
+    const RtSchedulerResult result = rt_scheduler_reserve(
+        &runtime_scheduler, task_id, period, budget, deadline);
+    if (result != RT_SCHEDULER_OK) return (uint64_t)(int64_t)result;
 
-    runtime_reservations[task_id] = (RuntimeReservation){
-        .used = true,
-        .job_active = true,
-        .period = period,
-        .budget = budget,
-        .relative_deadline = deadline,
-    };
-
-    if (runtime_all_reserved() && !runtime_scheduler_active) {
+    if (runtime_all_reserved() && !runtime_scheduler.active) {
         const uint64_t now = platform_clocksource_read();
-        for (size_t i = 0; i < TASK_COUNT; ++i) {
-            RuntimeReservation* r = &runtime_reservations[i];
-            r->next_release = now + r->period;
-            r->absolute_deadline = now + r->relative_deadline;
-            r->remaining_budget = r->budget;
-            r->released_jobs = 1;
-        }
-        runtime_last_account = now;
+        if (rt_scheduler_start(&runtime_scheduler, now) != RT_SCHEDULER_OK)
+            return EINVAL;
         runtime_dispatches = 0;
         runtime_idle_entries = 0;
-        runtime_scheduler_active = true;
 
-        const uint64_t util_a = charge_bw(runtime_reservations[0].budget,
-                                          runtime_reservations[0].period);
-        const uint64_t util_b = charge_bw(runtime_reservations[1].budget,
-                                          runtime_reservations[1].period);
+        const uint64_t util_a = rt_scheduler_charge_permille(
+            runtime_scheduler.tasks[0].budget,
+            runtime_scheduler.tasks[0].period);
+        const uint64_t util_b = rt_scheduler_charge_permille(
+            runtime_scheduler.tasks[1].budget,
+            runtime_scheduler.tasks[1].period);
         kputs("RT scheduler=EDF ACTIVE utilization-permille=");
         kputhex(util_a + util_b);
         kputs(" (A=");
@@ -314,35 +265,27 @@ static uint64_t runtime_reserve(size_t task_id, uint64_t period,
 }
 
 static void runtime_account_current(size_t current, uint64_t now) {
-    const uint64_t elapsed = now - runtime_last_account;
-    runtime_last_account = now;
-    if (current >= TASK_COUNT || elapsed == 0) return;
-
-    RuntimeReservation* r = &runtime_reservations[current];
-    if (!r->used || !r->job_active || r->remaining_budget == 0) return;
-    if (elapsed >= r->remaining_budget) {
-        r->remaining_budget = 0;
-        ++r->budget_exhaustions;
-        if (r->budget_exhaustions == 1) {
-            kputs("RT budget-exhausted task=");
-            kputc(current == 0 ? 'A' : 'B');
-            kputc('\n');
-        }
-    } else {
-        r->remaining_budget -= elapsed;
+    if (!runtime_scheduler.active) return;
+    const uint64_t previous_budget =
+        current < TASK_COUNT
+            ? runtime_scheduler.tasks[current].remaining_budget
+            : 0;
+    rt_scheduler_account(&runtime_scheduler, current, now);
+    if (current < TASK_COUNT && previous_budget != 0 &&
+        runtime_scheduler.tasks[current].remaining_budget == 0 &&
+        runtime_scheduler.tasks[current].budget_exhaustions == 1) {
+        kputs("RT budget-exhausted task=");
+        kputc(current == 0 ? 'A' : 'B');
+        kputc('\n');
     }
 }
 
-/* A completed job is not runnable again until its next periodic release. */
+/* A completed job retains its task context and waits for periodic release. */
 static uint64_t runtime_complete_current(size_t task_id, uint64_t now) {
-    if (task_id >= TASK_COUNT) return EINVAL;
-    RuntimeReservation* r = &runtime_reservations[task_id];
-    if (!r->used || !r->job_active) return EINVAL;
-
-    runtime_account_current(task_id, now);
-    r->job_active = false;
-    ++r->completed_jobs;
-    if (r->completed_jobs == 1) {
+    const RtSchedulerResult result =
+        rt_scheduler_complete(&runtime_scheduler, task_id, now);
+    if (result != RT_SCHEDULER_OK) return (uint64_t)(int64_t)result;
+    if (runtime_scheduler.tasks[task_id].completed_jobs == 1) {
         kputs("RT job-complete task=");
         kputc(task_id == 0 ? 'A' : 'B');
         kputc('\n');
@@ -350,96 +293,35 @@ static uint64_t runtime_complete_current(size_t task_id, uint64_t now) {
     return 0;
 }
 
-/* Implicit deadlines equal periods, so each next release is also its deadline.
- * A job still active at its deadline is dropped fail-stop for that task. */
+/* Deadline misses remain fail-stop, matching the established M-mode policy. */
 static void runtime_refresh_releases(uint64_t now) {
-    for (size_t i = 0; i < TASK_COUNT; ++i) {
-        RuntimeReservation* r = &runtime_reservations[i];
-        if (!r->used || !time_reached(now, r->next_release)) continue;
+    uint64_t released_before[TASK_COUNT];
+    for (size_t i = 0; i < TASK_COUNT; ++i)
+        released_before[i] = runtime_scheduler.tasks[i].released_jobs;
 
-        const uint64_t elapsed = now - r->next_release;
-        const uint64_t periods = elapsed / r->period + 1;
-        if (r->job_active) {
-            ++r->deadline_misses;
-            r->job_active = false;
-            r->used = false;
+    const uint64_t missed = rt_scheduler_refresh(&runtime_scheduler, now);
+    for (size_t i = 0; i < TASK_COUNT; ++i) {
+        if ((missed & (UINT64_C(1) << i)) != 0) {
             kputs("RT deadline-miss task=");
             kputc(i == 0 ? 'A' : 'B');
             kputs(" action=disabled\n");
-            continue;
-        }
-
-        const uint64_t latest_release =
-            r->next_release + (periods - 1) * r->period;
-        r->next_release += periods * r->period;
-        r->absolute_deadline = latest_release + r->relative_deadline;
-        r->remaining_budget = r->budget;
-        r->job_active = true;
-        if (r->released_jobs == 1) {
+        } else if (runtime_scheduler.tasks[i].released_jobs > released_before[i] &&
+                   released_before[i] == 1) {
             kputs("RT replenished task=");
             kputc(i == 0 ? 'A' : 'B');
             kputc('\n');
         }
-        r->released_jobs += periods;
     }
 }
 
 static size_t runtime_pick_next(size_t current, bool voluntary_yield) {
-    size_t best = IDLE_TASK;
-    uint64_t best_deadline = 0;
-
-    for (size_t i = 0; i < TASK_COUNT; ++i) {
-        const RuntimeReservation* r = &runtime_reservations[i];
-        if (!r->used || !r->job_active || r->remaining_budget == 0) continue;
-        if (voluntary_yield && i == current) continue;
-        if (best == IDLE_TASK ||
-            time_before(r->absolute_deadline, best_deadline)) {
-            best = i;
-            best_deadline = r->absolute_deadline;
-        }
-    }
-
-    /* A yield does not make an otherwise runnable task sleep indefinitely. */
-    if (best == IDLE_TASK && current < TASK_COUNT) {
-        const RuntimeReservation* r = &runtime_reservations[current];
-        if (r->used && r->job_active && r->remaining_budget != 0)
-            best = current;
-    }
-    return best;
+    return rt_scheduler_pick(&runtime_scheduler, current, voluntary_yield);
 }
 
 /* Multiplex budget-end and period-release events onto the single mtimecmp. */
 static void runtime_rearm_timer(uint64_t now, size_t next_task) {
-    uint64_t next_event = 0;
-    bool have_event = false;
-
-    if (next_task != IDLE_TASK) {
-        next_event = now + INTERVAL;
-        have_event = true;
-    }
-
-    for (size_t i = 0; i < TASK_COUNT; ++i) {
-        const RuntimeReservation* r = &runtime_reservations[i];
-        if (r->used && time_before(now, r->next_release) &&
-            (!have_event || time_before(r->next_release, next_event))) {
-            next_event = r->next_release;
-            have_event = true;
-        }
-    }
-
-    if (next_task < TASK_COUNT) {
-        const RuntimeReservation* r = &runtime_reservations[next_task];
-        if (r->job_active && r->remaining_budget != 0) {
-            const uint64_t budget_end = now + r->remaining_budget;
-            if (!have_event || time_before(budget_end, next_event)) {
-                next_event = budget_end;
-                have_event = true;
-            }
-        }
-    }
-
-    if (!have_event) next_event = now + INTERVAL;
-    if (!time_before(now, next_event)) next_event = now + 1;
+    const uint64_t next_event = rt_scheduler_next_event(
+        &runtime_scheduler, now, next_task, INTERVAL);
     platform_clockevent_set_deadline(next_event);
 }
 
@@ -827,7 +709,7 @@ static _Noreturn void runtime_task_loop(size_t task_id) {
          * success path once in the M-mode regression profile; all subsequent
          * completions use the direct kernel-internal API. */
         spin_cpu(10000);
-        if (legacy_complete_pending && runtime_scheduler_active) {
+        if (legacy_complete_pending && runtime_scheduler.active) {
             if (syscall1(SYS_RT_COMPLETE, 0) == 0)
                 legacy_complete_pending = false;
         } else {
@@ -882,7 +764,7 @@ static void schedule(bool voluntary_yield) {
     const uint64_t now = platform_clocksource_read();
     size_t next;
 
-    if (runtime_scheduler_active) {
+    if (runtime_scheduler.active) {
         runtime_account_current(cur, now);
         runtime_refresh_releases(now);
         next = runtime_pick_next(cur, voluntary_yield);
@@ -944,7 +826,7 @@ static uint64_t kernel_service_reserve_rt(uint64_t period, uint64_t budget,
     uint64_t result = EINVAL;
     if (current < TASK_COUNT) {
         result = runtime_reserve(current, period, budget, deadline);
-        if (result == 0 && runtime_scheduler_active) schedule(false);
+        if (result == 0 && runtime_scheduler.active) schedule(false);
     }
     irq_restore(irq_state);
     return result;
@@ -955,7 +837,7 @@ static uint64_t kernel_service_rt_complete(void) {
     const size_t current =
         atomic_load_explicit(&current_task, memory_order_relaxed);
     const uint64_t result =
-        runtime_scheduler_active
+        runtime_scheduler.active
             ? runtime_complete_current(current, platform_clocksource_read())
             : EINVAL;
     if (result == 0) schedule(false);

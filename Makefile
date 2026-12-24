@@ -32,7 +32,7 @@ LDFLAGS := -nostdlib -nostartfiles -nodefaultlibs -no-pie \
   -Wl,--no-relax -Wl,-T,linker.ld -Wl,-Map,$(BUILD)/kernel.map
 
 .PHONY: all run test test-special test-stress test-rt test-memory \
-        test-memory-host test-heap-host test-sv39-host test-vm-layout-host \
+        test-memory-host test-heap-host test-rt-scheduler-host test-sv39-host test-vm-layout-host \
         check-s-trap-handler check-s-trap-handler-link \
         test-boot-vm-host test-hal-host test-s-trap-abi-host test-s-trap-dispatch-host test-s-task-scheduler-host test-s-task-single-host test-s-task-cooperative-host test-s-scheduler-stress-host test-s-timer-math-host check-s-trap-asm \
         check-s-trap-link check-s-mode-image run-s-mode debug disasm clean check-tools
@@ -89,9 +89,12 @@ $(BUILD)/slab.o: src/slab.c include/slab.h include/memory.h include/arch/irq.h |
 $(BUILD)/memops.o: src/memops.c include/memops.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
+$(BUILD)/rt_scheduler.o: src/rt_scheduler.c include/rt_scheduler.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+
 $(BUILD)/main.o: src/main.c include/memory.h include/heap.h include/memops.h \
                  include/slab.h include/sv39.h include/boot_vm.h \
-                 include/arch/irq.h include/platform.h | $(BUILD)
+                 include/arch/irq.h include/platform.h include/rt_scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -DOS_BUILD_TAG='"$(BUILD_TAG)"' \
 	  -DOS_STRESS_PREEMPTIONS=$(STRESS_PREEMPTIONS) \
 	  -DOS_TIMER_INTERVAL=$(TIMER_INTERVAL) -c $< -o $@
@@ -100,13 +103,13 @@ $(TARGET): $(BUILD)/start.o $(BUILD)/trap.o $(BUILD)/switch.o \
            $(BUILD)/register_test.o $(BUILD)/interrupt_test.o \
            $(BUILD)/exception_test.o $(BUILD)/memory.o $(BUILD)/sv39.o \
            $(BUILD)/boot_vm.o $(BUILD)/arch_irq.o $(BUILD)/sbi.o \
-           $(BUILD)/platform.o $(BUILD)/heap.o $(BUILD)/slab.o $(BUILD)/memops.o $(BUILD)/main.o linker.ld
+           $(BUILD)/platform.o $(BUILD)/heap.o $(BUILD)/slab.o $(BUILD)/memops.o $(BUILD)/rt_scheduler.o $(BUILD)/main.o linker.ld
 	$(CC) $(ARCH_FLAGS) $(LDFLAGS) -o $@ \
 	  $(BUILD)/start.o $(BUILD)/trap.o $(BUILD)/switch.o \
 	  $(BUILD)/register_test.o $(BUILD)/interrupt_test.o \
           $(BUILD)/exception_test.o $(BUILD)/memory.o $(BUILD)/sv39.o \
           $(BUILD)/boot_vm.o $(BUILD)/arch_irq.o $(BUILD)/sbi.o \
-	  $(BUILD)/platform.o $(BUILD)/heap.o $(BUILD)/slab.o $(BUILD)/memops.o $(BUILD)/main.o -lgcc
+	  $(BUILD)/platform.o $(BUILD)/heap.o $(BUILD)/slab.o $(BUILD)/memops.o $(BUILD)/rt_scheduler.o $(BUILD)/main.o -lgcc
 
 run: $(TARGET)
 	$(QEMU) -machine virt -bios none -kernel $(TARGET) -nographic
@@ -158,6 +161,14 @@ test-hal-host:
 	build-host/hal-test
 
 test-heap-host: test-memory-host
+
+test-rt-scheduler-host:
+	mkdir -p build-host
+	$(HOST_CC) -std=gnu23 -O2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/rt_scheduler.c \
+	  tests/host_rt_scheduler_test.c -o build-host/rt-scheduler-test
+	build-host/rt-scheduler-test
+
 
 # Host-side validation of the fixed Sv39 virtual-address reservations.
 test-vm-layout-host:
