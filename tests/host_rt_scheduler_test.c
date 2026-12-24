@@ -40,6 +40,11 @@ static void test_edf_accounting_and_completion(void) {
     assert(rt_scheduler_all_reserved(&scheduler));
     assert(rt_scheduler_start(&scheduler, 100) == RT_SCHEDULER_OK);
     assert(rt_scheduler_start(&scheduler, 100) == RT_SCHEDULER_EINVAL);
+    /* Duplicate reservations retain EBUSY after the scheduler is active. */
+    assert(rt_scheduler_reserve(&scheduler, 1, 800, 300, 800) ==
+           RT_SCHEDULER_EBUSY);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) ==
+           RT_SCHEDULER_EBUSY);
     assert(rt_scheduler_pick(&scheduler, 0, false) == 1);
     assert(rt_scheduler_pick(&scheduler, 1, false) == 1);
     assert(rt_scheduler_pick(&scheduler, 1, true) == 0);

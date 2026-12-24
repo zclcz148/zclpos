@@ -55,11 +55,13 @@ RtSchedulerResult rt_scheduler_reserve(RtScheduler* scheduler, size_t task_id,
                                        uint64_t period, uint64_t budget,
                                        uint64_t relative_deadline) {
     if (scheduler == NULL || !scheduler->initialized ||
-        scheduler->active || task_id >= scheduler->task_count || period == 0 ||
-        budget == 0 || relative_deadline == 0 || budget > relative_deadline ||
+        task_id >= scheduler->task_count || period == 0 || budget == 0 ||
+        relative_deadline == 0 || budget > relative_deadline ||
         relative_deadline != period || period > scheduler->period_max)
         return RT_SCHEDULER_EINVAL;
+    /* Preserve the legacy duplicate-reservation result even after start. */
     if (scheduler->tasks[task_id].used) return RT_SCHEDULER_EBUSY;
+    if (scheduler->active) return RT_SCHEDULER_EBUSY;
 
     const uint64_t used = rt_scheduler_utilization(scheduler);
     const uint64_t needed = charge(budget, period);
