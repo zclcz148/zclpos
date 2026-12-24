@@ -1,0 +1,97 @@
+#ifndef ZCLPOS_ARCH_S_TASK_H
+#define ZCLPOS_ARCH_S_TASK_H
+
+#include "arch/trap.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef void (*ArchSTaskEntry)(void* argument);
+
+typedef enum {
+    ARCH_S_TASK_UNUSED = 0,
+    ARCH_S_TASK_CREATED,
+    ARCH_S_TASK_READY,
+    ARCH_S_TASK_RUNNING,
+    ARCH_S_TASK_IDLE_READY,
+    ARCH_S_TASK_IDLE_RUNNING,
+    ARCH_S_TASK_DEAD
+} ArchSTaskState;
+
+/*
+ * Caller-owned, non-moving S-mode task control block. The task context is
+ * embedded by value; stack storage remains caller-owned until task death.
+ * This scheduler is single-hart. It supports cooperative EBREAK yield/exit and
+ * optional SBI TIME-driven round-robin preemption. Configure tasks with SIE
+ * disabled; enable timer preemption only after the timer backend is armed.
+ */
+typedef struct ArchSTask {
+    ArchSTrapTaskContext context;
+    uintptr_t stack_base;
+    size_t stack_size;
+    ArchSTaskState state;
+    struct ArchSTask* next;
+    /* Saturating runtime diagnostics; updated only with SIE disabled. */
+    uint64_t dispatch_count;
+    uint64_t runtime_ticks;
+    uint64_t max_run_ticks;
+    uint64_t run_start_time;
+    bool run_time_valid;
+} ArchSTask;
+
+_Static_assert(offsetof(ArchSTask, context) == 0U,
+               "S-mode task context must be embedded at offset zero");
+_Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
+               "S-mode task control block must preserve frame alignment");
+
+#define ARCH_S_TASK_TRAP_MAGIC UINT64_C(0x5a434c50) /* "ZCLP" */
+#define ARCH_S_TASK_SYSCALL_YIELD UINT64_C(0) /* a6 */
+#define ARCH_S_TASK_SYSCALL_EXIT  UINT64_C(1) /* a6 */
+
+/* Initialize caller-owned task storage with a supplied stack and entry. */
+bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
+                      ArchSTaskEntry entry, void* argument);
+
+/*
+ * Initialize the single-hart scheduler before adding any tasks. Before start,
+ * the caller must also install a valid per-hart trap stack with
+ * arch_s_trap_init(); keep SIE disabled while configuring the task set.
+ */
+bool arch_s_scheduler_init(void);
+
+/* Add a CREATED task before scheduler start; duplicate insertion is rejected. */
+bool arch_s_scheduler_add_task(ArchSTask* task);
+
+/* Optional idle task; it is selected only when no ordinary task is READY. */
+bool arch_s_scheduler_set_idle_task(ArchSTask* task);
+
+/* Select and mark the first task RUNNING; useful for boot integration/tests. */
+ArchSTrapFrame* arch_s_scheduler_first_frame(void);
+
+/* Enable SPIE in every task frame after the S-mode timer is initialized. */
+bool arch_s_scheduler_enable_timer_preemption(void);
+
+/* Number of timer interrupts that switched to a different task. */
+uint64_t arch_s_scheduler_preemption_count(void);
+/* Distinct-task switches caused by timer, yield, or exit dispatch. */
+uint64_t arch_s_scheduler_context_switch_count(void);
+/* Maximum measured C scheduler-decision duration in timebase ticks. */
+uint64_t arch_s_scheduler_max_decision_ticks(void);
+uint64_t arch_s_scheduler_total_decision_ticks(void);
+uint64_t arch_s_scheduler_decision_count(void);
+
+/* Enter the first task through the common S-mode sret restore path. */
+_Noreturn void arch_s_scheduler_start(void);
+
+/* Voluntary yield via delegated breakpoint; SBI ECALL remains reserved. */
+void arch_s_task_yield(void);
+
+/* Installed as the initial task's ra; task return is treated as task exit. */
+_Noreturn void arch_s_task_exit_trampoline(void);
+
+/* Strong S-mode trap dispatch hooks for timer interrupts and EBREAK services. */
+ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame);
+ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame);
+
+#endif

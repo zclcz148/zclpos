@@ -1,0 +1,385 @@
+#include "arch/s_task.h"
+#include "arch/s_timer.h"
+
+static ArchSTask* task_head;
+static ArchSTask* task_tail;
+static ArchSTask* current_task;
+static ArchSTask* idle_task;
+static size_t task_count;
+static bool scheduler_initialized;
+static bool scheduler_started;
+static bool timer_preemption_enabled;
+static volatile uint64_t timer_preemption_count;
+static uint64_t context_switch_count;
+static uint64_t max_schedule_decision_ticks;
+static uint64_t total_schedule_decision_ticks;
+static uint64_t schedule_decision_count;
+
+static uint64_t saturating_add_u64(uint64_t left, uint64_t right) {
+    return right > UINT64_MAX - left ? UINT64_MAX : left + right;
+}
+
+static uint64_t schedule_measure_begin(void) {
+    uint64_t now;
+    return arch_s_timer_is_armed() && arch_s_timer_read_time(&now)
+               ? now : UINT64_MAX;
+}
+
+static void schedule_measure_end(uint64_t start) {
+    if (start == UINT64_MAX) return;
+    uint64_t end;
+    if (!arch_s_timer_read_time(&end) || end < start) return;
+    const uint64_t elapsed = end - start;
+    if (elapsed > max_schedule_decision_ticks)
+        max_schedule_decision_ticks = elapsed;
+    total_schedule_decision_ticks =
+        saturating_add_u64(total_schedule_decision_ticks, elapsed);
+    if (schedule_decision_count != UINT64_MAX) ++schedule_decision_count;
+}
+
+static void account_task_runtime(ArchSTask* task) {
+    if (task == NULL || !task->run_time_valid) return;
+    uint64_t now;
+    if (!arch_s_timer_read_time(&now) || now < task->run_start_time) {
+        task->run_time_valid = false;
+        return;
+    }
+    const uint64_t elapsed = now - task->run_start_time;
+    task->runtime_ticks = saturating_add_u64(task->runtime_ticks, elapsed);
+    if (elapsed > task->max_run_ticks) task->max_run_ticks = elapsed;
+    task->run_time_valid = false;
+}
+
+static bool task_pointer_valid(const ArchSTask* task) {
+    return task != NULL &&
+           (((uintptr_t)task & (_Alignof(ArchSTask) - 1U)) == 0U);
+}
+
+static bool task_stack_contains_sp(const ArchSTask* task,
+                                   const ArchSTrapFrame* frame) {
+    if (task == NULL || frame == NULL || task->stack_size >
+        UINTPTR_MAX - task->stack_base)
+        return false;
+    const uintptr_t stack_end = task->stack_base + task->stack_size;
+    const uintptr_t stack_pointer = (uintptr_t)frame->x[2];
+    return (stack_pointer & (ARCH_S_TRAP_FRAME_ALIGNMENT - 1U)) == 0U &&
+           stack_pointer >= task->stack_base && stack_pointer <= stack_end;
+}
+
+static bool task_context_valid(const ArchSTask* task) {
+    return task != NULL && task->context.valid &&
+           task_stack_contains_sp(task, &task->context.frame);
+}
+
+static bool task_is_member(const ArchSTask* task) {
+    const ArchSTask* cursor = task_head;
+    for (size_t i = 0; i < task_count; ++i) {
+        if (cursor == task) return true;
+        cursor = cursor->next;
+    }
+    return false;
+}
+
+static ArchSTask* find_ready_after(const ArchSTask* after) {
+    if (task_head == NULL || task_count == 0U) return NULL;
+
+    ArchSTask* cursor = after == NULL || after == idle_task
+                            ? task_head
+                            : after->next;
+    for (size_t i = 0; i < task_count; ++i) {
+        if (cursor->state == ARCH_S_TASK_READY) return cursor;
+        cursor = cursor->next;
+    }
+    return NULL;
+}
+
+static ArchSTrapFrame* select_task(ArchSTask* task) {
+    if (task == NULL) return NULL;
+    ArchSTrapFrame* frame = arch_s_trap_task_context_frame(&task->context);
+    if (frame == NULL) return NULL;
+    task->state = task == idle_task ? ARCH_S_TASK_IDLE_RUNNING
+                                    : ARCH_S_TASK_RUNNING;
+    if (task->dispatch_count != UINT64_MAX) ++task->dispatch_count;
+    uint64_t now;
+    task->run_time_valid = arch_s_timer_is_armed() &&
+                           arch_s_timer_read_time(&now);
+    if (task->run_time_valid) task->run_start_time = now;
+    current_task = task;
+    return frame;
+}
+
+bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
+                      ArchSTaskEntry entry, void* argument) {
+    if (!task_pointer_valid(task) || stack == NULL || stack_size < 16U ||
+        entry == NULL || scheduler_started ||
+        (scheduler_initialized &&
+         (task == idle_task || task_is_member(task))))
+        return false;
+
+    const uintptr_t stack_base = (uintptr_t)stack;
+    if (stack_size > UINTPTR_MAX - stack_base) return false;
+    const uintptr_t stack_end = stack_base + (uintptr_t)stack_size;
+    const uintptr_t stack_top =
+        stack_end & ~((uintptr_t)ARCH_S_TRAP_FRAME_ALIGNMENT - 1U);
+    if (stack_top <= stack_base || stack_top - stack_base < 16U)
+        return false;
+
+    arch_s_trap_task_context_init(&task->context);
+    if (!arch_s_trap_task_context_init_entry(
+            &task->context, (uintptr_t)entry, stack_top,
+            (uintptr_t)argument, (uintptr_t)arch_s_task_exit_trampoline))
+        return false;
+
+    task->stack_base = stack_base;
+    task->stack_size = stack_size;
+    task->state = ARCH_S_TASK_CREATED;
+    task->next = NULL;
+    task->dispatch_count = 0U;
+    task->runtime_ticks = 0U;
+    task->max_run_ticks = 0U;
+    task->run_start_time = 0U;
+    task->run_time_valid = false;
+    return true;
+}
+
+bool arch_s_scheduler_init(void) {
+    if (scheduler_started || task_count != 0U || idle_task != NULL)
+        return false;
+    task_head = NULL;
+    task_tail = NULL;
+    current_task = NULL;
+    idle_task = NULL;
+    task_count = 0U;
+    scheduler_initialized = true;
+    scheduler_started = false;
+    timer_preemption_enabled = false;
+    timer_preemption_count = 0U;
+    context_switch_count = 0U;
+    max_schedule_decision_ticks = 0U;
+    total_schedule_decision_ticks = 0U;
+    schedule_decision_count = 0U;
+    return true;
+}
+
+bool arch_s_scheduler_add_task(ArchSTask* task) {
+    if (!scheduler_initialized || scheduler_started ||
+        !task_pointer_valid(task) || task->state != ARCH_S_TASK_CREATED ||
+        !task_context_valid(task) || task->next != NULL || task_is_member(task) ||
+        task_count == SIZE_MAX)
+        return false;
+
+    if (task_head == NULL) {
+        task_head = task;
+        task_tail = task;
+        task->next = task;
+    } else {
+        task->next = task_head;
+        task_tail->next = task;
+        task_tail = task;
+    }
+    task->state = ARCH_S_TASK_READY;
+    ++task_count;
+    return true;
+}
+
+bool arch_s_scheduler_set_idle_task(ArchSTask* task) {
+    if (!scheduler_initialized || scheduler_started || idle_task != NULL ||
+        !task_pointer_valid(task) || task->state != ARCH_S_TASK_CREATED ||
+        !task_context_valid(task) || task->next != NULL || task_is_member(task))
+        return false;
+
+    idle_task = task;
+    task->state = ARCH_S_TASK_IDLE_READY;
+    return true;
+}
+
+bool arch_s_scheduler_enable_timer_preemption(void) {
+    if (!scheduler_initialized || scheduler_started ||
+        (task_count == 0U && idle_task == NULL) || timer_preemption_enabled ||
+        !arch_s_timer_is_armed())
+        return false;
+
+    ArchSTask* task = task_head;
+    for (size_t i = 0; i < task_count; ++i) {
+        task->context.frame.sstatus |= ARCH_S_STATUS_SPIE;
+        task = task->next;
+    }
+    if (idle_task != NULL)
+        idle_task->context.frame.sstatus |= ARCH_S_STATUS_SPIE;
+
+    timer_preemption_enabled = true;
+    return true;
+}
+
+uint64_t arch_s_scheduler_preemption_count(void) {
+    return timer_preemption_count;
+}
+
+uint64_t arch_s_scheduler_context_switch_count(void) {
+    return context_switch_count;
+}
+
+uint64_t arch_s_scheduler_max_decision_ticks(void) {
+    return max_schedule_decision_ticks;
+}
+
+uint64_t arch_s_scheduler_total_decision_ticks(void) {
+    return total_schedule_decision_ticks;
+}
+
+uint64_t arch_s_scheduler_decision_count(void) {
+    return schedule_decision_count;
+}
+
+ArchSTrapFrame* arch_s_scheduler_first_frame(void) {
+    if (!scheduler_initialized || scheduler_started ||
+        (task_count == 0U && idle_task == NULL) ||
+        (timer_preemption_enabled && !arch_s_timer_is_armed()))
+        return NULL;
+
+    ArchSTask* first = find_ready_after(NULL);
+    if (first == NULL) first = idle_task;
+    if (first == NULL) return NULL;
+    ArchSTrapFrame* frame = select_task(first);
+    if (frame == NULL) {
+        first->state = first == idle_task ? ARCH_S_TASK_IDLE_READY
+                                          : ARCH_S_TASK_READY;
+        current_task = NULL;
+        return NULL;
+    }
+    scheduler_started = true;
+    return frame;
+}
+
+_Noreturn void arch_s_scheduler_start(void) {
+    ArchSTrapFrame* first = arch_s_scheduler_first_frame();
+    if (first == NULL) {
+        for (;;) {
+#if defined(__riscv)
+            __asm__ volatile("wfi");
+#endif
+        }
+    }
+    arch_s_trap_start_first_task(first);
+}
+
+void arch_s_task_yield(void) {
+#if defined(__riscv)
+    __asm__ volatile("li a6, 0\n\tli a7, 0x5a434c50\n"
+                     ".option push\n\t.option norvc\n\tebreak\n"
+                     ".option pop"
+                     ::: "a6", "a7", "memory");
+#endif
+}
+
+_Noreturn void arch_s_task_exit_trampoline(void) {
+#if defined(__riscv)
+    __asm__ volatile("li a6, 1\n\tli a7, 0x5a434c50\n"
+                     ".option push\n\t.option norvc\n\tebreak\n"
+                     ".option pop"
+                     ::: "a6", "a7", "memory");
+    for (;;) __asm__ volatile("wfi");
+#else
+    for (;;) { }
+#endif
+}
+
+ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame) {
+    if (frame == NULL ||
+        frame->scause != (ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5)) ||
+        !scheduler_started || current_task == NULL ||
+        !timer_preemption_enabled || !arch_s_timer_handle_interrupt())
+        return NULL;
+
+    /* Once all ordinary tasks have exited, stop the periodic source in idle. */
+    if (current_task == idle_task) {
+        return arch_s_timer_stop() ? frame : NULL;
+    }
+
+    ArchSTask* previous = current_task;
+    if (!task_stack_contains_sp(previous, frame)) return NULL;
+    const uint64_t measure_start = schedule_measure_begin();
+    account_task_runtime(previous);
+    if (!arch_s_trap_task_context_save(&previous->context, frame))
+        return NULL;
+    previous->state = ARCH_S_TASK_READY;
+
+    ArchSTask* next = find_ready_after(previous);
+    /* A sole runnable task must not be displaced by idle on a timer tick. */
+    if (next == NULL && previous->state == ARCH_S_TASK_READY)
+        next = previous;
+    if (next == NULL && idle_task != NULL &&
+        idle_task->state == ARCH_S_TASK_IDLE_READY)
+        next = idle_task;
+    if (next == NULL) return NULL;
+
+    if (next != previous) {
+        if (timer_preemption_count != UINT64_MAX) ++timer_preemption_count;
+        if (context_switch_count != UINT64_MAX) ++context_switch_count;
+    }
+
+    ArchSTrapFrame* next_frame = select_task(next);
+    if (next_frame == NULL) {
+        next->state = next == idle_task ? ARCH_S_TASK_IDLE_READY
+                                        : ARCH_S_TASK_READY;
+        current_task = NULL;
+        return NULL;
+    }
+    schedule_measure_end(measure_start);
+    return next_frame;
+}
+
+ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame) {
+    if (frame == NULL || frame->scause != UINT64_C(3) ||
+        !scheduler_started || current_task == NULL)
+        return NULL;
+
+    if (frame->x[17] != ARCH_S_TASK_TRAP_MAGIC) return NULL; /* a7 */
+    const uint64_t service = frame->x[16]; /* a6 */
+    if (service != ARCH_S_TASK_SYSCALL_YIELD &&
+        service != ARCH_S_TASK_SYSCALL_EXIT)
+        return NULL;
+    if (frame->sepc > UINT64_MAX - UINT64_C(4)) return NULL;
+
+    ArchSTask* previous = current_task;
+    const uint64_t measure_start = schedule_measure_begin();
+    account_task_runtime(previous);
+    if (service == ARCH_S_TASK_SYSCALL_YIELD) {
+        if (!task_stack_contains_sp(previous, frame) ||
+            !arch_s_trap_task_context_save(&previous->context, frame))
+            return NULL;
+        previous->context.frame.sepc = frame->sepc + UINT64_C(4);
+        previous->state = previous == idle_task ? ARCH_S_TASK_IDLE_READY
+                                                : ARCH_S_TASK_READY;
+    } else {
+        if (previous == idle_task) return NULL;
+        previous->state = ARCH_S_TASK_DEAD;
+        arch_s_trap_task_context_invalidate(&previous->context);
+    }
+
+    ArchSTask* next = find_ready_after(previous);
+    if (next == NULL && previous->state == ARCH_S_TASK_READY)
+        next = previous;
+    if (next == NULL && idle_task != NULL &&
+        idle_task->state == ARCH_S_TASK_IDLE_READY)
+        next = idle_task;
+    if (next == NULL) {
+        current_task = NULL;
+        return NULL;
+    }
+
+    if (next != previous && context_switch_count != UINT64_MAX)
+        ++context_switch_count;
+
+    ArchSTrapFrame* next_frame = select_task(next);
+    if (next_frame == NULL) {
+        next->state = next == idle_task ? ARCH_S_TASK_IDLE_READY
+                                        : ARCH_S_TASK_READY;
+        current_task = NULL;
+        return NULL;
+    }
+
+    schedule_measure_end(measure_start);
+    /* A yielded task resumes after EBREAK; exited tasks are never resumed. */
+    return next_frame;
+}
