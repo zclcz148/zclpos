@@ -2,6 +2,7 @@
 #define ZCLPOS_ARCH_S_TASK_H
 
 #include "arch/trap.h"
+#include "rt_scheduler.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,6 +15,7 @@ typedef enum {
     ARCH_S_TASK_CREATED,
     ARCH_S_TASK_READY,
     ARCH_S_TASK_RUNNING,
+    ARCH_S_TASK_WAITING,
     ARCH_S_TASK_IDLE_READY,
     ARCH_S_TASK_IDLE_RUNNING,
     ARCH_S_TASK_DEAD
@@ -38,6 +40,7 @@ typedef struct ArchSTask {
     uint64_t max_run_ticks;
     uint64_t run_start_time;
     bool run_time_valid;
+    size_t scheduler_id;
 } ArchSTask;
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
@@ -48,6 +51,7 @@ _Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
 #define ARCH_S_TASK_TRAP_MAGIC UINT64_C(0x5a434c50) /* "ZCLP" */
 #define ARCH_S_TASK_SYSCALL_YIELD UINT64_C(0) /* a6 */
 #define ARCH_S_TASK_SYSCALL_EXIT  UINT64_C(1) /* a6 */
+#define ARCH_S_TASK_SYSCALL_JOB_COMPLETE UINT64_C(2) /* a6 */
 
 /* Initialize caller-owned task storage with a supplied stack and entry. */
 bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
@@ -59,6 +63,17 @@ bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
  * arch_s_trap_init(); keep SIE disabled while configuring the task set.
  */
 bool arch_s_scheduler_init(void);
+
+/* Configure one implicit-deadline EDF reservation per ordinary task. */
+bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
+                                 uint64_t period_max);
+bool arch_s_task_set_reservation(ArchSTask* task, uint64_t period,
+                                 uint64_t budget);
+bool arch_s_scheduler_get_reservation(const ArchSTask* task,
+                                      RtReservation* reservation_out);
+uint64_t arch_s_scheduler_edf_utilization_permille(void);
+/* Complete the current periodic job without destroying its saved context. */
+void arch_s_task_job_complete(void);
 
 /* Add a CREATED task before scheduler start; duplicate insertion is rejected. */
 bool arch_s_scheduler_add_task(ArchSTask* task);

@@ -13,8 +13,10 @@
 #define S_MODE_TASK_STACK_SIZE 4096U
 #define S_MODE_TRAP_STACK_SIZE 4096U
 #define S_MODE_TIMER_INTERVAL_TICKS UINT64_C(100000)
-#define S_MODE_STRESS_TIMER_TICKS UINT64_C(96)
-#define S_MODE_MIN_DISPATCHES (S_MODE_STRESS_TIMER_TICKS / UINT64_C(4))
+#define S_MODE_JOB_PERIOD_TICKS (S_MODE_TIMER_INTERVAL_TICKS * UINT64_C(4))
+#define S_MODE_JOB_BUDGET_TICKS S_MODE_TIMER_INTERVAL_TICKS
+#define S_MODE_JOB_COUNT UINT64_C(8)
+#define S_MODE_EDF_CAPACITY_PERMILLE UINT64_C(800)
 
 static _Alignas(16) uint8_t trap_stack[S_MODE_TRAP_STACK_SIZE];
 static _Alignas(16) uint8_t task_a_stack[S_MODE_TASK_STACK_SIZE];
@@ -34,6 +36,9 @@ static volatile uint64_t task_c_progress;
 static volatile bool task_a_finished;
 static volatile bool task_b_finished;
 static volatile bool task_c_finished;
+static volatile uint64_t task_a_jobs;
+static volatile uint64_t task_b_jobs;
+static volatile uint64_t task_c_jobs;
 
 extern uint8_t __s_mode_image_start[];
 extern uint8_t __s_mode_boot_stack_bottom[];
@@ -240,9 +245,11 @@ static BootVmKernelLayout s_mode_kernel_layout(void) {
 
 static void task_a_entry(void* argument) {
     (void)argument;
-    while (arch_s_timer_ticks() < S_MODE_STRESS_TIMER_TICKS) {
-        ++task_a_progress;
-        __asm__ volatile("nop" ::: "memory");
+    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+            ++task_a_progress;
+        ++task_a_jobs;
+        arch_s_task_job_complete();
     }
     task_a_finished = true;
     s_mode_console_putc('A');
@@ -250,9 +257,11 @@ static void task_a_entry(void* argument) {
 
 static void task_b_entry(void* argument) {
     (void)argument;
-    while (arch_s_timer_ticks() < S_MODE_STRESS_TIMER_TICKS) {
-        ++task_b_progress;
-        __asm__ volatile("nop" ::: "memory");
+    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+            ++task_b_progress;
+        ++task_b_jobs;
+        arch_s_task_job_complete();
     }
     task_b_finished = true;
     s_mode_console_putc('B');
@@ -260,9 +269,11 @@ static void task_b_entry(void* argument) {
 
 static void task_c_entry(void* argument) {
     (void)argument;
-    while (arch_s_timer_ticks() < S_MODE_STRESS_TIMER_TICKS) {
-        ++task_c_progress;
-        __asm__ volatile("nop" ::: "memory");
+    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+            ++task_c_progress;
+        ++task_c_jobs;
+        arch_s_task_job_complete();
     }
     task_c_finished = true;
     s_mode_console_putc('C');
@@ -270,6 +281,12 @@ static void task_c_entry(void* argument) {
 
 static _Noreturn void idle_entry(void* argument) {
     (void)argument;
+    /* Stay idle across periodic releases; stop only after every task exits. */
+    while (task_a.state != ARCH_S_TASK_DEAD ||
+           task_b.state != ARCH_S_TASK_DEAD ||
+           task_c.state != ARCH_S_TASK_DEAD)
+        __asm__ volatile("wfi" ::: "memory");
+
     /* Freeze the measurement window before printing a consistent snapshot. */
     if (arch_s_timer_is_armed() && !arch_s_timer_stop())
         s_mode_fail("timer stop after stress workload");
@@ -279,19 +296,9 @@ static _Noreturn void idle_entry(void* argument) {
     const bool progress_valid = task_a_progress != 0U &&
                                 task_b_progress != 0U &&
                                 task_c_progress != 0U;
-    uint64_t min_dispatches = task_a.dispatch_count;
-    uint64_t max_dispatches = task_a.dispatch_count;
-    if (task_b.dispatch_count < min_dispatches)
-        min_dispatches = task_b.dispatch_count;
-    if (task_c.dispatch_count < min_dispatches)
-        min_dispatches = task_c.dispatch_count;
-    if (task_b.dispatch_count > max_dispatches)
-        max_dispatches = task_b.dispatch_count;
-    if (task_c.dispatch_count > max_dispatches)
-        max_dispatches = task_c.dispatch_count;
-    const bool dispatch_fairness =
-        min_dispatches >= S_MODE_MIN_DISPATCHES &&
-        max_dispatches - min_dispatches <= UINT64_C(2);
+    const bool dispatch_coverage = task_a.dispatch_count != 0U &&
+                                   task_b.dispatch_count != 0U &&
+                                   task_c.dispatch_count != 0U;
     const bool runtime_valid = task_a.runtime_ticks != 0U &&
                                task_b.runtime_ticks != 0U &&
                                task_c.runtime_ticks != 0U &&
@@ -299,20 +306,38 @@ static _Noreturn void idle_entry(void* argument) {
                                task_b.max_run_ticks != 0U &&
                                task_c.max_run_ticks != 0U;
     const bool scheduler_valid =
-        arch_s_timer_ticks() >= S_MODE_STRESS_TIMER_TICKS &&
-        arch_s_scheduler_preemption_count() >= S_MODE_MIN_DISPATCHES &&
-        arch_s_scheduler_context_switch_count() >= S_MODE_MIN_DISPATCHES;
-    const bool pass = tasks_finished && progress_valid && dispatch_fairness &&
-                      runtime_valid && scheduler_valid;
+        arch_s_timer_ticks() != 0U &&
+        arch_s_scheduler_context_switch_count() != 0U;
+    RtReservation reservation_a = {0};
+    RtReservation reservation_b = {0};
+    RtReservation reservation_c = {0};
+    const bool reservation_stats_valid =
+        arch_s_scheduler_get_reservation(&task_a, &reservation_a) &&
+        arch_s_scheduler_get_reservation(&task_b, &reservation_b) &&
+        arch_s_scheduler_get_reservation(&task_c, &reservation_c);
+    const bool jobs_valid = reservation_stats_valid &&
+        reservation_a.completed_jobs == S_MODE_JOB_COUNT &&
+        reservation_b.completed_jobs == S_MODE_JOB_COUNT &&
+        reservation_c.completed_jobs == S_MODE_JOB_COUNT &&
+        reservation_a.deadline_misses == 0U &&
+        reservation_b.deadline_misses == 0U &&
+        reservation_c.deadline_misses == 0U &&
+        reservation_a.budget_exhaustions == 0U &&
+        reservation_b.budget_exhaustions == 0U &&
+        reservation_c.budget_exhaustions == 0U;
+    const bool pass = tasks_finished && progress_valid && dispatch_coverage &&
+                      runtime_valid && scheduler_valid && jobs_valid;
 
-    s_mode_console_write("\nzclpos S-mode stress: ");
+    s_mode_console_write("\nzclpos S-mode EDF: ");
     s_mode_console_write(pass ? "PASS" : "FAIL");
     s_mode_console_write(" task-exit=");
     s_mode_console_write(tasks_finished ? "PASS" : "FAIL");
     s_mode_console_write(" progress=");
     s_mode_console_write(progress_valid ? "PASS" : "FAIL");
-    s_mode_console_write(" fairness=");
-    s_mode_console_write(dispatch_fairness ? "PASS" : "FAIL");
+    s_mode_console_write(" job-lifecycle=");
+    s_mode_console_write(jobs_valid ? "PASS" : "FAIL");
+    s_mode_console_write(" dispatch-coverage=");
+    s_mode_console_write(dispatch_coverage ? "PASS" : "FAIL");
     s_mode_console_write(" runtime-accounting=");
     s_mode_console_write(runtime_valid ? "PASS\n" : "FAIL\n");
 
@@ -332,9 +357,33 @@ static _Noreturn void idle_entry(void* argument) {
                           arch_s_scheduler_decision_count());
     s_mode_console_write("\n");
 
+    s_mode_console_metric("utilization-permille=",
+                          arch_s_scheduler_edf_utilization_permille());
+    s_mode_console_metric("release-A=", reservation_a.released_jobs);
+    s_mode_console_metric("complete-A=", reservation_a.completed_jobs);
+    s_mode_console_metric("budget-exhaust-A=",
+                          reservation_a.budget_exhaustions);
+    s_mode_console_metric("deadline-miss-A=", reservation_a.deadline_misses);
+    s_mode_console_write("\n");
+    s_mode_console_metric("release-B=", reservation_b.released_jobs);
+    s_mode_console_metric("complete-B=", reservation_b.completed_jobs);
+    s_mode_console_metric("budget-exhaust-B=",
+                          reservation_b.budget_exhaustions);
+    s_mode_console_metric("deadline-miss-B=", reservation_b.deadline_misses);
+    s_mode_console_write("\n");
+    s_mode_console_metric("release-C=", reservation_c.released_jobs);
+    s_mode_console_metric("complete-C=", reservation_c.completed_jobs);
+    s_mode_console_metric("budget-exhaust-C=",
+                          reservation_c.budget_exhaustions);
+    s_mode_console_metric("deadline-miss-C=", reservation_c.deadline_misses);
+    s_mode_console_write("\n");
     s_mode_console_metric("dispatch-A=", task_a.dispatch_count);
     s_mode_console_metric("dispatch-B=", task_b.dispatch_count);
     s_mode_console_metric("dispatch-C=", task_c.dispatch_count);
+    s_mode_console_write("\n");
+    s_mode_console_metric("jobs-A=", task_a_jobs);
+    s_mode_console_metric("jobs-B=", task_b_jobs);
+    s_mode_console_metric("jobs-C=", task_c_jobs);
     s_mode_console_write("\n");
     s_mode_console_metric("runtime-A=", task_a.runtime_ticks);
     s_mode_console_metric("runtime-B=", task_b.runtime_ticks);
@@ -369,12 +418,25 @@ static _Noreturn void s_mode_start_scheduler(void) {
         !arch_s_scheduler_set_idle_task(&idle_task))
         s_mode_fail("scheduler task registration");
 
-    if (!arch_s_timer_init(S_MODE_TIMER_INTERVAL_TICKS))
-        s_mode_fail("SBI TIME init or time counter access");
+    if (!arch_s_scheduler_enable_edf(S_MODE_EDF_CAPACITY_PERMILLE,
+                                     S_MODE_JOB_PERIOD_TICKS))
+        s_mode_fail("EDF scheduler init");
+    if (!arch_s_task_set_reservation(&task_a, S_MODE_JOB_PERIOD_TICKS,
+                                     S_MODE_JOB_BUDGET_TICKS) ||
+        !arch_s_task_set_reservation(&task_b, S_MODE_JOB_PERIOD_TICKS,
+                                     S_MODE_JOB_BUDGET_TICKS) ||
+        !arch_s_task_set_reservation(&task_c, S_MODE_JOB_PERIOD_TICKS,
+                                     S_MODE_JOB_BUDGET_TICKS))
+        s_mode_fail("EDF reservation admission");
+    uint64_t now;
+    if (!arch_s_timer_read_time(&now) ||
+        now > UINT64_MAX - S_MODE_TIMER_INTERVAL_TICKS ||
+        !arch_s_timer_init_deadline(now + S_MODE_TIMER_INTERVAL_TICKS))
+        s_mode_fail("SBI TIME event-driven init");
     if (!arch_s_scheduler_enable_timer_preemption())
         s_mode_fail("scheduler timer-preemption enable");
 
-    s_mode_console_write("zclpos: starting 3-task Sv39 preemption stress test\n");
+    s_mode_console_write("zclpos: starting 3-task S-mode EDF periodic-job test\n");
     arch_s_scheduler_start();
 }
 

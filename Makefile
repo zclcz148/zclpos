@@ -34,7 +34,7 @@ LDFLAGS := -nostdlib -nostartfiles -nodefaultlibs -no-pie \
 .PHONY: all run test test-special test-stress test-rt test-memory \
         test-memory-host test-heap-host test-rt-scheduler-host test-sv39-host test-vm-layout-host \
         check-s-trap-handler check-s-trap-handler-link \
-        test-boot-vm-host test-hal-host test-s-trap-abi-host test-s-trap-dispatch-host test-s-task-scheduler-host test-s-task-single-host test-s-task-cooperative-host test-s-scheduler-stress-host test-s-timer-math-host check-s-trap-asm \
+        test-boot-vm-host test-hal-host test-s-trap-abi-host test-s-trap-dispatch-host test-s-task-scheduler-host test-s-task-single-host test-s-task-cooperative-host test-s-scheduler-stress-host test-s-task-edf-host test-s-task-edf-deadline-host test-s-task-edf-idle-account-host test-s-timer-math-host check-s-trap-asm \
         check-s-trap-link check-s-mode-image run-s-mode debug disasm clean check-tools
 all: $(TARGET)
 
@@ -216,7 +216,7 @@ test-s-task-scheduler-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
 	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
-	  src/arch/riscv/s_task.c tests/host_s_task_scheduler_test.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_scheduler_test.c \
 	  -o build-host/s-task-scheduler-test
 	build-host/s-task-scheduler-test
 
@@ -224,7 +224,7 @@ test-s-task-single-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
 	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
-	  src/arch/riscv/s_task.c tests/host_s_task_single_test.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_single_test.c \
 	  -o build-host/s-task-single-test
 	build-host/s-task-single-test
 
@@ -232,7 +232,7 @@ test-s-task-cooperative-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
 	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
-	  src/arch/riscv/s_task.c tests/host_s_task_cooperative_test.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_cooperative_test.c \
 	  -o build-host/s-task-cooperative-test
 	build-host/s-task-cooperative-test
 
@@ -240,9 +240,33 @@ test-s-scheduler-stress-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
 	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
-	  src/arch/riscv/s_task.c tests/host_s_scheduler_stress_test.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_scheduler_stress_test.c \
 	  -o build-host/s-scheduler-stress-test
 	build-host/s-scheduler-stress-test
+
+test-s-task-edf-host:
+	mkdir -p build-host
+	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_test.c \
+	  -o build-host/s-task-edf-test
+	build-host/s-task-edf-test
+
+test-s-task-edf-deadline-host:
+	mkdir -p build-host
+	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_deadline_test.c \
+	  -o build-host/s-task-edf-deadline-test
+	build-host/s-task-edf-deadline-test
+
+test-s-task-edf-idle-account-host:
+	mkdir -p build-host
+	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_idle_account_test.c \
+	  -o build-host/s-task-edf-idle-account-test
+	build-host/s-task-edf-idle-account-test
 
 test-s-timer-math-host:
 	mkdir -p build-host
@@ -264,7 +288,7 @@ check-s-trap-asm: $(BUILD)/strap.o
 $(BUILD)/strap_handler.o: src/arch/riscv/strap.c include/arch/trap.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/s_task.o: src/arch/riscv/s_task.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h | $(BUILD)
+$(BUILD)/s_task.o: src/arch/riscv/s_task.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h include/rt_scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
 $(BUILD)/s_timer.o: src/arch/riscv/s_timer.c include/arch/s_timer.h include/sbi.h | $(BUILD)
@@ -308,7 +332,7 @@ $(S_MODE_BUILD)/s_mode_timer.o: src/arch/riscv/s_timer.c src/arch/riscv/s_timer_
 $(S_MODE_BUILD)/s_mode_dispatch.o: src/arch/riscv/strap.c include/arch/trap.h | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) $(COMMON_FLAGS) -DZCLPOS_PRIVILEGE_S=1 -Iinclude -c $< -o $@
 
-$(S_MODE_BUILD)/s_mode_task.o: src/arch/riscv/s_task.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h | $(S_MODE_BUILD)
+$(S_MODE_BUILD)/s_mode_task.o: src/arch/riscv/s_task.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h include/rt_scheduler.h | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) $(COMMON_FLAGS) -DZCLPOS_PRIVILEGE_S=1 -Iinclude -c $< -o $@
 
 $(S_MODE_BUILD)/s_mode_irq.o: src/arch/riscv/irq.c include/arch/irq.h | $(S_MODE_BUILD)
@@ -326,6 +350,10 @@ $(S_MODE_BUILD)/s_mode_boot_vm.o: src/boot_vm.c include/boot_vm.h include/sv39.h
 $(S_MODE_BUILD)/s_mode_memops.o: src/memops.c include/memops.h | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) $(COMMON_FLAGS) -DZCLPOS_PRIVILEGE_S=1 -Iinclude -c $< -o $@
 
+
+$(S_MODE_BUILD)/s_mode_rt_scheduler.o: src/rt_scheduler.c include/rt_scheduler.h | $(S_MODE_BUILD)
+	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) $(COMMON_FLAGS) -DZCLPOS_PRIVILEGE_S=1 -Iinclude -c $< -o $@
+
 $(S_MODE_TARGET): $(S_MODE_BUILD)/s_mode_start.o $(S_MODE_BUILD)/s_mode_trap.o \
                   $(S_MODE_BUILD)/s_mode_vm.o \
                   $(S_MODE_BUILD)/s_mode_boot.o $(S_MODE_BUILD)/s_mode_dispatch.o \
@@ -333,7 +361,7 @@ $(S_MODE_TARGET): $(S_MODE_BUILD)/s_mode_start.o $(S_MODE_BUILD)/s_mode_trap.o \
                   $(S_MODE_BUILD)/s_mode_timer.o $(S_MODE_BUILD)/s_mode_irq.o \
                   $(S_MODE_BUILD)/s_mode_memory.o $(S_MODE_BUILD)/s_mode_sv39.o \
                   $(S_MODE_BUILD)/s_mode_boot_vm.o $(S_MODE_BUILD)/s_mode_memops.o \
-                  s_mode_linker.ld
+                  $(S_MODE_BUILD)/s_mode_rt_scheduler.o s_mode_linker.ld
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) -nostdlib -nostartfiles -nodefaultlibs -no-pie \
 	  -Wl,--no-relax -Wl,-T,s_mode_linker.ld \
 	  -Wl,-Map,$(S_MODE_BUILD)/kernel-s-mode.map -o $@ \
@@ -342,7 +370,8 @@ $(S_MODE_TARGET): $(S_MODE_BUILD)/s_mode_start.o $(S_MODE_BUILD)/s_mode_trap.o \
 	  $(S_MODE_BUILD)/s_mode_task.o $(S_MODE_BUILD)/s_mode_sbi.o \
 	  $(S_MODE_BUILD)/s_mode_timer.o $(S_MODE_BUILD)/s_mode_irq.o \
 	  $(S_MODE_BUILD)/s_mode_memory.o $(S_MODE_BUILD)/s_mode_sv39.o \
-	  $(S_MODE_BUILD)/s_mode_boot_vm.o $(S_MODE_BUILD)/s_mode_memops.o
+	  $(S_MODE_BUILD)/s_mode_boot_vm.o $(S_MODE_BUILD)/s_mode_memops.o \
+	  $(S_MODE_BUILD)/s_mode_rt_scheduler.o
 
 check-s-mode-image: $(S_MODE_TARGET)
 	@echo "S-mode OpenSBI payload compile/link: PASS (Sv39 activation trampoline linked; run-s-mode required for runtime validation)"

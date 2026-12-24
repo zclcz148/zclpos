@@ -41,4 +41,4 @@
 
 ## Current milestone
 
-**Phase 5 — Unified S-mode Kernel (in progress).** See [phase5-unified-s-mode-kernel.md](phase5-unified-s-mode-kernel.md) for the unified implementation and acceptance plan.
+**Phase 5 — Unified S-mode Kernel (in progress).** The shared EDF policy core, S-mode periodic task lifecycle, event-driven SBI TIME path, and periodic-job boot workload are implemented with Host coverage; QEMU/OpenSBI runtime acceptance remains pending. See [phase5-unified-s-mode-kernel.md](phase5-unified-s-mode-kernel.md) for the implementation and acceptance plan.

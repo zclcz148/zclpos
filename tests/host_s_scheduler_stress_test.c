@@ -21,6 +21,7 @@ static uint64_t mock_time;
 static uint64_t mock_ticks;
 static bool timer_armed = true;
 
+bool arch_s_timer_set_deadline(uint64_t deadline) { return deadline != 0U; }
 bool arch_s_timer_is_armed(void) { return timer_armed; }
 
 bool arch_s_timer_handle_interrupt(void) {

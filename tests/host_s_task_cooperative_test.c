@@ -15,6 +15,7 @@ static ArchSTask task_a;
 static ArchSTask task_b;
 static unsigned int time_read_attempts;
 
+bool arch_s_timer_set_deadline(uint64_t deadline) { return deadline != 0U; }
 bool arch_s_timer_is_armed(void) { return false; }
 bool arch_s_timer_handle_interrupt(void) { return false; }
 bool arch_s_timer_stop(void) { return false; }

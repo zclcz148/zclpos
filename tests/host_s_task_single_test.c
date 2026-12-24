@@ -16,6 +16,7 @@ static ArchSTask idle;
 static bool timer_armed = true;
 static uint64_t mock_time;
 
+bool arch_s_timer_set_deadline(uint64_t deadline) { return deadline != 0U; }
 bool arch_s_timer_is_armed(void) { return timer_armed; }
 bool arch_s_timer_handle_interrupt(void) { mock_time += 50U; return true; }
 bool arch_s_timer_read_time(uint64_t* value) {

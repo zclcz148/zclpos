@@ -14,6 +14,9 @@
  * after every task context is ready.
  */
 bool arch_s_timer_init(uint64_t interval_ticks);
+/* Event-driven mode: arm an absolute deadline selected by the scheduler. */
+bool arch_s_timer_init_deadline(uint64_t first_deadline);
+bool arch_s_timer_set_deadline(uint64_t deadline);
 
 /* Called only for scause interrupt code 5, with SIE already cleared by trap. */
 bool arch_s_timer_handle_interrupt(void);

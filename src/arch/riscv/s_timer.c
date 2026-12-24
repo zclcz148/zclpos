@@ -12,6 +12,7 @@ static uint64_t timer_next_deadline;
 static volatile uint64_t timer_tick_count;
 static volatile uint64_t timer_missed_period_count;
 static bool timer_initialized;
+static bool timer_event_driven;
 static uint64_t timer_previous_interrupt_time;
 static uint64_t timer_max_lateness_ticks;
 static uint64_t timer_total_lateness_ticks;
@@ -49,6 +50,7 @@ static bool fail_timer(void) {
     (void)program_deadline(UINT64_MAX);
     mask_timer_interrupt();
     timer_initialized = false;
+    timer_event_driven = false;
     timer_interval_ticks = 0U;
     timer_next_deadline = 0U;
     return false;
@@ -73,6 +75,7 @@ bool arch_s_timer_init(uint64_t interval_ticks) {
     return false;
 #endif
 
+    timer_event_driven = false;
     timer_interval_ticks = interval_ticks;
     timer_next_deadline = first_deadline;
     timer_previous_interrupt_time = now;
@@ -85,6 +88,40 @@ bool arch_s_timer_init(uint64_t interval_ticks) {
     return true;
 }
 
+bool arch_s_timer_init_deadline(uint64_t first_deadline) {
+    if (timer_initialized || !sbi_is_extension_available(SBI_EXT_TIME))
+        return false;
+    uint64_t now;
+    if (!arch_s_timer_read_time(&now) || first_deadline <= now ||
+        !program_deadline(first_deadline))
+        return false;
+#if defined(__riscv)
+    __asm__ volatile("csrs sie, %0" : : "r"(SIE_STIE) : "memory");
+#else
+    (void)program_deadline(UINT64_MAX);
+    return false;
+#endif
+    timer_event_driven = true;
+    timer_interval_ticks = 0U;
+    timer_next_deadline = first_deadline;
+    timer_previous_interrupt_time = now;
+    timer_tick_count = 0U;
+    timer_missed_period_count = 0U;
+    timer_max_lateness_ticks = 0U;
+    timer_total_lateness_ticks = 0U;
+    timer_max_jitter_ticks = 0U;
+    timer_initialized = true;
+    return true;
+}
+
+bool arch_s_timer_set_deadline(uint64_t deadline) {
+    if (!timer_initialized || !timer_event_driven || deadline == 0U ||
+        !program_deadline(deadline))
+        return false;
+    timer_next_deadline = deadline;
+    return true;
+}
+
 bool arch_s_timer_handle_interrupt(void) {
     if (!timer_initialized || timer_tick_count == UINT64_MAX) return false;
 
@@ -92,6 +129,20 @@ bool arch_s_timer_handle_interrupt(void) {
     uint64_t next_deadline;
     uint64_t skipped_periods;
     if (!arch_s_timer_read_time(&now)) return fail_timer();
+
+    if (timer_event_driven) {
+        const uint64_t lateness = now > timer_next_deadline
+                                      ? now - timer_next_deadline : 0U;
+        if (lateness > timer_max_lateness_ticks)
+            timer_max_lateness_ticks = lateness;
+        timer_total_lateness_ticks =
+            saturating_add_u64(timer_total_lateness_ticks, lateness);
+        if (timer_tick_count == UINT64_MAX) return fail_timer();
+        timer_previous_interrupt_time = now;
+        timer_next_deadline = 0U;
+        ++timer_tick_count;
+        return true;
+    }
 
     uint64_t lateness;
     uint64_t jitter;
@@ -124,6 +175,7 @@ bool arch_s_timer_stop(void) {
     const bool disarmed = program_deadline(UINT64_MAX);
     mask_timer_interrupt();
     timer_initialized = false;
+    timer_event_driven = false;
     timer_interval_ticks = 0U;
     timer_next_deadline = 0U;
     return disarmed;

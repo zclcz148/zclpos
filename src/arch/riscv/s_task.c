@@ -6,6 +6,10 @@ static ArchSTask* task_tail;
 static ArchSTask* current_task;
 static ArchSTask* idle_task;
 static size_t task_count;
+static RtScheduler edf_scheduler;
+static bool edf_enabled;
+static bool edf_started;
+static uint64_t edf_admitted_utilization;
 static bool scheduler_initialized;
 static bool scheduler_started;
 static bool timer_preemption_enabled;
@@ -139,6 +143,7 @@ bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
     task->max_run_ticks = 0U;
     task->run_start_time = 0U;
     task->run_time_valid = false;
+    task->scheduler_id = SIZE_MAX;
     return true;
 }
 
@@ -152,6 +157,9 @@ bool arch_s_scheduler_init(void) {
     task_count = 0U;
     scheduler_initialized = true;
     scheduler_started = false;
+    edf_enabled = false;
+    edf_started = false;
+    edf_admitted_utilization = 0U;
     timer_preemption_enabled = false;
     timer_preemption_count = 0U;
     context_switch_count = 0U;
@@ -159,6 +167,51 @@ bool arch_s_scheduler_init(void) {
     total_schedule_decision_ticks = 0U;
     schedule_decision_count = 0U;
     return true;
+}
+
+bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
+                                 uint64_t period_max) {
+    if (!scheduler_initialized || scheduler_started || edf_enabled ||
+        task_count == 0U || task_count > RT_SCHEDULER_MAX_TASKS)
+        return false;
+    rt_scheduler_init(&edf_scheduler, task_count, capacity_permille,
+                      period_max);
+    if (!edf_scheduler.initialized) return false;
+    edf_enabled = true;
+    return true;
+}
+
+bool arch_s_task_set_reservation(ArchSTask* task, uint64_t period,
+                                 uint64_t budget) {
+    if (!edf_enabled || scheduler_started || !task_pointer_valid(task) ||
+        !task_is_member(task) || task->scheduler_id != SIZE_MAX)
+        return false;
+    size_t id = 0U;
+    ArchSTask* cursor = task_head;
+    while (cursor != task && id < task_count) {
+        cursor = cursor->next;
+        ++id;
+    }
+    if (id >= task_count) return false;
+    const RtSchedulerResult result = rt_scheduler_reserve(
+        &edf_scheduler, id, period, budget, period);
+    if (result != RT_SCHEDULER_OK) return false;
+    task->scheduler_id = id;
+    edf_admitted_utilization = rt_scheduler_utilization(&edf_scheduler);
+    return true;
+}
+
+bool arch_s_scheduler_get_reservation(const ArchSTask* task,
+                                      RtReservation* reservation_out) {
+    if (!edf_enabled || !task_pointer_valid(task) || reservation_out == NULL ||
+        !task_is_member(task) || task->scheduler_id >= task_count)
+        return false;
+    *reservation_out = edf_scheduler.tasks[task->scheduler_id];
+    return true;
+}
+
+uint64_t arch_s_scheduler_edf_utilization_permille(void) {
+    return edf_enabled ? edf_admitted_utilization : 0U;
 }
 
 bool arch_s_scheduler_add_task(ArchSTask* task) {
@@ -231,14 +284,74 @@ uint64_t arch_s_scheduler_decision_count(void) {
     return schedule_decision_count;
 }
 
+static ArchSTask* edf_task_from_id(size_t id) {
+    if (id >= task_count) return NULL;
+    ArchSTask* cursor = task_head;
+    for (size_t i = 0; i < id; ++i) cursor = cursor->next;
+    return cursor;
+}
+
+static bool edf_arm_next_event(uint64_t now, size_t next_id) {
+    const uint64_t deadline = rt_scheduler_next_event(
+        &edf_scheduler, now, next_id, edf_scheduler.period_max);
+    return arch_s_timer_set_deadline(deadline);
+}
+
+static ArchSTask* edf_select_next(size_t current_id, bool voluntary_yield,
+                                  uint64_t now) {
+    const size_t next_id = rt_scheduler_pick(&edf_scheduler, current_id,
+                                             voluntary_yield);
+    if (next_id >= task_count) {
+        if (idle_task == NULL || idle_task->state == ARCH_S_TASK_DEAD)
+            return NULL;
+        if (!edf_arm_next_event(now, task_count)) return NULL;
+        return idle_task;
+    }
+    ArchSTask* next = edf_task_from_id(next_id);
+    if (next == NULL || !edf_arm_next_event(now, next_id)) return NULL;
+    return next;
+}
+
+static bool edf_update_releases(uint64_t now) {
+    const uint64_t missed = rt_scheduler_refresh(&edf_scheduler, now);
+    for (size_t i = 0; i < task_count; ++i) {
+        ArchSTask* task = edf_task_from_id(i);
+        if (task == NULL) return false;
+        const RtReservation* reservation = &edf_scheduler.tasks[i];
+        if ((missed & (UINT64_C(1) << i)) != 0U) {
+            task->state = ARCH_S_TASK_DEAD;
+            arch_s_trap_task_context_invalidate(&task->context);
+        } else if (reservation->used && reservation->job_active &&
+                   task->state == ARCH_S_TASK_WAITING) {
+            task->state = ARCH_S_TASK_READY;
+        }
+    }
+    return true;
+}
+
 ArchSTrapFrame* arch_s_scheduler_first_frame(void) {
     if (!scheduler_initialized || scheduler_started ||
         (task_count == 0U && idle_task == NULL) ||
         (timer_preemption_enabled && !arch_s_timer_is_armed()))
         return NULL;
 
-    ArchSTask* first = find_ready_after(NULL);
-    if (first == NULL) first = idle_task;
+    ArchSTask* first;
+    if (edf_enabled) {
+        uint64_t now;
+        if (!rt_scheduler_all_reserved(&edf_scheduler) ||
+            !arch_s_timer_is_armed() || !arch_s_timer_read_time(&now) ||
+            rt_scheduler_start(&edf_scheduler, now) != RT_SCHEDULER_OK)
+            return NULL;
+        edf_started = true;
+        const size_t first_id = rt_scheduler_pick(&edf_scheduler,
+                                                  task_count, false);
+        first = first_id < task_count ? edf_task_from_id(first_id) : idle_task;
+        if (first == NULL || !edf_arm_next_event(now,
+                first_id < task_count ? first_id : task_count)) return NULL;
+    } else {
+        first = find_ready_after(NULL);
+        if (first == NULL) first = idle_task;
+    }
     if (first == NULL) return NULL;
     ArchSTrapFrame* frame = select_task(first);
     if (frame == NULL) {
@@ -261,6 +374,15 @@ _Noreturn void arch_s_scheduler_start(void) {
         }
     }
     arch_s_trap_start_first_task(first);
+}
+
+void arch_s_task_job_complete(void) {
+#if defined(__riscv)
+    __asm__ volatile("li a6, 2\n\tli a7, 0x5a434c50\n"
+                     ".option push\n\t.option norvc\n\tebreak\n"
+                     ".option pop"
+                     ::: "a6", "a7", "memory");
+#endif
 }
 
 void arch_s_task_yield(void) {
@@ -291,7 +413,46 @@ ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame) {
         !timer_preemption_enabled || !arch_s_timer_handle_interrupt())
         return NULL;
 
-    /* Once all ordinary tasks have exited, stop the periodic source in idle. */
+    if (edf_enabled && edf_started) {
+        const uint64_t measure_start = schedule_measure_begin();
+        uint64_t now;
+        if (!arch_s_timer_read_time(&now)) return NULL;
+        ArchSTask* previous = current_task;
+        const size_t previous_id = previous == idle_task
+                                       ? task_count : previous->scheduler_id;
+        if (!task_stack_contains_sp(previous, frame) ||
+            !arch_s_trap_task_context_save(&previous->context, frame))
+            return NULL;
+        /* Advance the global accounting baseline even while idle.  Passing
+         * the idle sentinel updates last_account without charging a task.
+         * Otherwise idle time is incorrectly charged to the next EDF job.
+         */
+        rt_scheduler_account(&edf_scheduler, previous_id, now);
+        if (previous == idle_task)
+            previous->state = ARCH_S_TASK_IDLE_READY;
+        if (!edf_update_releases(now)) return NULL;
+        if (previous != idle_task && previous->state != ARCH_S_TASK_DEAD) {
+            const RtReservation* reservation =
+                &edf_scheduler.tasks[previous_id];
+            previous->state = reservation->used && reservation->job_active &&
+                              reservation->remaining_budget != 0U
+                                  ? ARCH_S_TASK_READY : ARCH_S_TASK_WAITING;
+        }
+        const size_t current_id = previous_id;
+        ArchSTask* next = edf_select_next(current_id, false, now);
+        if (next == NULL) return NULL;
+        if (next != previous) {
+            if (timer_preemption_count != UINT64_MAX)
+                ++timer_preemption_count;
+            if (context_switch_count != UINT64_MAX) ++context_switch_count;
+        }
+        ArchSTrapFrame* next_frame = select_task(next);
+        if (next_frame == NULL) return NULL;
+        schedule_measure_end(measure_start);
+        return next_frame;
+    }
+
+    /* Legacy round-robin mode stops its periodic source in idle. */
     if (current_task == idle_task) {
         return arch_s_timer_stop() ? frame : NULL;
     }
@@ -337,13 +498,48 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame) {
     if (frame->x[17] != ARCH_S_TASK_TRAP_MAGIC) return NULL; /* a7 */
     const uint64_t service = frame->x[16]; /* a6 */
     if (service != ARCH_S_TASK_SYSCALL_YIELD &&
-        service != ARCH_S_TASK_SYSCALL_EXIT)
+        service != ARCH_S_TASK_SYSCALL_EXIT &&
+        service != ARCH_S_TASK_SYSCALL_JOB_COMPLETE)
         return NULL;
     if (frame->sepc > UINT64_MAX - UINT64_C(4)) return NULL;
 
     ArchSTask* previous = current_task;
     const uint64_t measure_start = schedule_measure_begin();
     account_task_runtime(previous);
+    if (edf_enabled && edf_started) {
+        uint64_t now;
+        if (previous == idle_task || !arch_s_timer_read_time(&now) ||
+            !task_stack_contains_sp(previous, frame) ||
+            !arch_s_trap_task_context_save(&previous->context, frame))
+            return NULL;
+        previous->context.frame.sepc = frame->sepc + UINT64_C(4);
+        const size_t previous_id = previous->scheduler_id;
+        if (previous_id >= task_count) return NULL;
+        rt_scheduler_account(&edf_scheduler, previous_id, now);
+        if (service == ARCH_S_TASK_SYSCALL_JOB_COMPLETE) {
+            if (rt_scheduler_complete(&edf_scheduler, previous_id, now) !=
+                RT_SCHEDULER_OK) return NULL;
+            previous->state = ARCH_S_TASK_WAITING;
+        } else if (service == ARCH_S_TASK_SYSCALL_EXIT) {
+            edf_scheduler.tasks[previous_id].used = false;
+            edf_scheduler.tasks[previous_id].job_active = false;
+            previous->state = ARCH_S_TASK_DEAD;
+            arch_s_trap_task_context_invalidate(&previous->context);
+        } else {
+            previous->state = ARCH_S_TASK_READY;
+        }
+        if (!edf_update_releases(now)) return NULL;
+        ArchSTask* next = edf_select_next(previous_id,
+            service == ARCH_S_TASK_SYSCALL_YIELD, now);
+        if (next == NULL) return NULL;
+        if (next != previous && context_switch_count != UINT64_MAX)
+            ++context_switch_count;
+        ArchSTrapFrame* next_frame = select_task(next);
+        if (next_frame == NULL) return NULL;
+        schedule_measure_end(measure_start);
+        return next_frame;
+    }
+    if (service == ARCH_S_TASK_SYSCALL_JOB_COMPLETE) return NULL;
     if (service == ARCH_S_TASK_SYSCALL_YIELD) {
         if (!task_stack_contains_sp(previous, frame) ||
             !arch_s_trap_task_context_save(&previous->context, frame))
