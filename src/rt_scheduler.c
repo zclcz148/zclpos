@@ -1,6 +1,6 @@
 #include "rt_scheduler.h"
 
-
+/* Compare wrapping hardware-clock values within the supported half-range. */
 static bool time_before(uint64_t a, uint64_t b) {
     /* Scheduled intervals are required to remain below 2^63 ticks. */
     return ((a - b) >> 63) != 0;
@@ -11,7 +11,7 @@ static bool time_reached(uint64_t now, uint64_t target) {
 }
 
 static uint64_t charge(uint64_t budget, uint64_t period) {
-    /* budget <= period and period <= period_max <= 2^32 in this kernel. */
+    /* Round utilization up; init bounds period to keep this arithmetic safe. */
     return (budget * UINT64_C(1000) + period - 1) / period;
 }
 
@@ -108,6 +108,7 @@ void rt_scheduler_account(RtScheduler* scheduler, size_t current_task,
         return;
     const uint64_t elapsed = now - scheduler->last_account;
     scheduler->last_account = now;
+    /* task_count is the idle sentinel: advance time without charging a job. */
     if (current_task >= scheduler->task_count || elapsed == 0) return;
 
     RtReservation* reservation = &scheduler->tasks[current_task];
@@ -131,6 +132,7 @@ RtSchedulerResult rt_scheduler_complete(RtScheduler* scheduler,
     if (!reservation->used || !reservation->job_active)
         return RT_SCHEDULER_EINVAL;
 
+    /* Completion ends this job, but keeps its reservation for later releases. */
     rt_scheduler_account(scheduler, task_id, now);
     reservation->job_active = false;
     ++reservation->completed_jobs;
@@ -147,9 +149,11 @@ uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now) {
             !time_reached(now, reservation->next_release))
             continue;
 
+        /* Skip directly to the newest release; do not replay missed periods. */
         const uint64_t elapsed = now - reservation->next_release;
         const uint64_t periods = elapsed / reservation->period + 1;
         if (reservation->job_active) {
+            /* An unfinished job at its next release is a deadline miss. */
             ++reservation->deadline_misses;
             reservation->job_active = false;
             reservation->used = false;
@@ -182,6 +186,7 @@ size_t rt_scheduler_pick(const RtScheduler* scheduler, size_t current_task,
             reservation->remaining_budget == 0 ||
             (voluntary_yield && i == current_task))
             continue;
+        /* Equal deadlines retain task-ID order, making ties deterministic. */
         if (best == scheduler->task_count ||
             time_before(reservation->absolute_deadline, best_deadline)) {
             best = i;
@@ -204,6 +209,9 @@ uint64_t rt_scheduler_next_event(const RtScheduler* scheduler, uint64_t now,
     if (scheduler == NULL || !scheduler->initialized || !scheduler->active)
         return now + (minimum_quantum == 0 ? 1 : minimum_quantum);
 
+    /* Wake for the earliest of the next release and the selected job's budget end.
+     * A running task also gets a minimum-quantum checkpoint for accounting.
+     */
     uint64_t next_event = 0;
     bool have_event = false;
     if (next_task < scheduler->task_count) {

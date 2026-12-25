@@ -284,6 +284,7 @@ uint64_t arch_s_scheduler_decision_count(void) {
     return schedule_decision_count;
 }
 
+/* EDF IDs follow insertion order in the scheduler's circular task list. */
 static ArchSTask* edf_task_from_id(size_t id) {
     if (id >= task_count) return NULL;
     ArchSTask* cursor = task_head;
@@ -312,6 +313,7 @@ static ArchSTask* edf_select_next(size_t current_id, bool voluntary_yield,
     return next;
 }
 
+/* Translate policy-level releases/misses into architecture task states. */
 static bool edf_update_releases(uint64_t now) {
     const uint64_t missed = rt_scheduler_refresh(&edf_scheduler, now);
     for (size_t i = 0; i < task_count; ++i) {
@@ -423,6 +425,7 @@ ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame) {
         if (!task_stack_contains_sp(previous, frame) ||
             !arch_s_trap_task_context_save(&previous->context, frame))
             return NULL;
+        /* Save first: release processing may invalidate a missed task's context. */
         /* Advance the global accounting baseline even while idle.  Passing
          * the idle sentinel updates last_account without charging a task.
          * Otherwise idle time is incorrectly charged to the next EDF job.
@@ -512,15 +515,18 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame) {
             !task_stack_contains_sp(previous, frame) ||
             !arch_s_trap_task_context_save(&previous->context, frame))
             return NULL;
+        /* The syscall EBREAK is emitted with .option norvc, so it is 4 bytes. */
         previous->context.frame.sepc = frame->sepc + UINT64_C(4);
         const size_t previous_id = previous->scheduler_id;
         if (previous_id >= task_count) return NULL;
         rt_scheduler_account(&edf_scheduler, previous_id, now);
         if (service == ARCH_S_TASK_SYSCALL_JOB_COMPLETE) {
+            /* Keep the saved context: this task resumes at its next release. */
             if (rt_scheduler_complete(&edf_scheduler, previous_id, now) !=
                 RT_SCHEDULER_OK) return NULL;
             previous->state = ARCH_S_TASK_WAITING;
         } else if (service == ARCH_S_TASK_SYSCALL_EXIT) {
+            /* Permanent exit releases admission state and invalidates context. */
             edf_scheduler.tasks[previous_id].used = false;
             edf_scheduler.tasks[previous_id].job_active = false;
             previous->state = ARCH_S_TASK_DEAD;

@@ -88,6 +88,7 @@ bool arch_s_timer_init(uint64_t interval_ticks) {
     return true;
 }
 
+/* Event-driven mode does not rearm itself; the scheduler chooses each event. */
 bool arch_s_timer_init_deadline(uint64_t first_deadline) {
     if (timer_initialized || !sbi_is_extension_available(SBI_EXT_TIME))
         return false;
@@ -114,6 +115,7 @@ bool arch_s_timer_init_deadline(uint64_t first_deadline) {
     return true;
 }
 
+/* Replace the outstanding event with the scheduler's next absolute deadline. */
 bool arch_s_timer_set_deadline(uint64_t deadline) {
     if (!timer_initialized || !timer_event_driven || deadline == 0U ||
         !program_deadline(deadline))
@@ -131,13 +133,13 @@ bool arch_s_timer_handle_interrupt(void) {
     if (!arch_s_timer_read_time(&now)) return fail_timer();
 
     if (timer_event_driven) {
+        /* One-shot mode records delivery; scheduling code must arm the next event. */
         const uint64_t lateness = now > timer_next_deadline
                                       ? now - timer_next_deadline : 0U;
         if (lateness > timer_max_lateness_ticks)
             timer_max_lateness_ticks = lateness;
         timer_total_lateness_ticks =
             saturating_add_u64(timer_total_lateness_ticks, lateness);
-        if (timer_tick_count == UINT64_MAX) return fail_timer();
         timer_previous_interrupt_time = now;
         timer_next_deadline = 0U;
         ++timer_tick_count;
