@@ -3,15 +3,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "arch/irq.h"
+#include "boot_vm.h"
 #include "heap.h"
 #include "memops.h"
-#include "boot_vm.h"
-#include "arch/irq.h"
-#include "platform.h"
 #include "memory.h"
+#include "platform.h"
+#include "rt_scheduler.h"
 #include "slab.h"
 #include "sv39.h"
-#include "rt_scheduler.h"
 
 /* zclpos: GNU C23 freestanding kernel for QEMU virt / RV64 M-mode. */
 
@@ -171,8 +171,7 @@ static _Atomic bool fatal_trap_seen;
 /* Internal kernel services are called directly by kernel threads. */
 static uint64_t kernel_service_yield(void);
 static uint64_t kernel_service_ticks(void);
-static uint64_t kernel_service_reserve_window(uint64_t period,
-                                              uint64_t budget,
+static uint64_t kernel_service_reserve_window(uint64_t period, uint64_t budget,
                                               uint64_t deadline);
 static uint64_t kernel_service_reserve_rt(uint64_t period, uint64_t budget,
                                           uint64_t deadline);
@@ -246,12 +245,12 @@ static uint64_t runtime_reserve(size_t task_id, uint64_t period,
         runtime_dispatches = 0;
         runtime_idle_entries = 0;
 
-        const uint64_t util_a = rt_scheduler_charge_permille(
-            runtime_scheduler.tasks[0].budget,
-            runtime_scheduler.tasks[0].period);
-        const uint64_t util_b = rt_scheduler_charge_permille(
-            runtime_scheduler.tasks[1].budget,
-            runtime_scheduler.tasks[1].period);
+        const uint64_t util_a =
+            rt_scheduler_charge_permille(runtime_scheduler.tasks[0].budget,
+                                         runtime_scheduler.tasks[0].period);
+        const uint64_t util_b =
+            rt_scheduler_charge_permille(runtime_scheduler.tasks[1].budget,
+                                         runtime_scheduler.tasks[1].period);
         kputs("RT scheduler=EDF ACTIVE utilization-permille=");
         kputhex(util_a + util_b);
         kputs(" (A=");
@@ -267,9 +266,8 @@ static uint64_t runtime_reserve(size_t task_id, uint64_t period,
 static void runtime_account_current(size_t current, uint64_t now) {
     if (!runtime_scheduler.active) return;
     const uint64_t previous_budget =
-        current < TASK_COUNT
-            ? runtime_scheduler.tasks[current].remaining_budget
-            : 0;
+        current < TASK_COUNT ? runtime_scheduler.tasks[current].remaining_budget
+                             : 0;
     rt_scheduler_account(&runtime_scheduler, current, now);
     if (current < TASK_COUNT && previous_budget != 0 &&
         runtime_scheduler.tasks[current].remaining_budget == 0 &&
@@ -305,7 +303,8 @@ static void runtime_refresh_releases(uint64_t now) {
             kputs("RT deadline-miss task=");
             kputc(i == 0 ? 'A' : 'B');
             kputs(" action=disabled\n");
-        } else if (runtime_scheduler.tasks[i].released_jobs > released_before[i] &&
+        } else if (runtime_scheduler.tasks[i].released_jobs >
+                       released_before[i] &&
                    released_before[i] == 1) {
             kputs("RT replenished task=");
             kputc(i == 0 ? 'A' : 'B');
@@ -320,8 +319,8 @@ static size_t runtime_pick_next(size_t current, bool voluntary_yield) {
 
 /* Multiplex budget-end and period-release events onto the single mtimecmp. */
 static void runtime_rearm_timer(uint64_t now, size_t next_task) {
-    const uint64_t next_event = rt_scheduler_next_event(
-        &runtime_scheduler, now, next_task, INTERVAL);
+    const uint64_t next_event =
+        rt_scheduler_next_event(&runtime_scheduler, now, next_task, INTERVAL);
     platform_clockevent_set_deadline(next_event);
 }
 
@@ -494,9 +493,9 @@ static bool test_admission_abi(void) {
     for (size_t i = 0; i < 6; ++i) {
         const uint64_t actual =
             i == 1 ? kernel_service_reserve_window(
-                        requests[i][0], requests[i][1], requests[i][2])
-                  : syscall3(SYS_RESERVE_WINDOW, requests[i][0],
-                             requests[i][1], requests[i][2]);
+                         requests[i][0], requests[i][1], requests[i][2])
+                   : syscall3(SYS_RESERVE_WINDOW, requests[i][0],
+                              requests[i][1], requests[i][2]);
         if (actual != expected[i]) return false;
     }
     return true;
@@ -678,14 +677,12 @@ static _Noreturn void runtime_task_loop(size_t task_id) {
     /* Task A covers the direct API; task B keeps the legacy ECALL success
      * path covered in the M-mode regression profile. */
     const uint64_t result =
-        task_id == 0
-            ? kernel_service_reserve_rt(period, budget, period)
-            : syscall3(SYS_RESERVE_RT, period, budget, period);
+        task_id == 0 ? kernel_service_reserve_rt(period, budget, period)
+                     : syscall3(SYS_RESERVE_RT, period, budget, period);
     const uint64_t duplicate =
         result == 0
-            ? (task_id == 0
-                   ? syscall3(SYS_RESERVE_RT, period, budget, period)
-                   : kernel_service_reserve_rt(period, budget, period))
+            ? (task_id == 0 ? syscall3(SYS_RESERVE_RT, period, budget, period)
+                            : kernel_service_reserve_rt(period, budget, period))
             : EINVAL;
     const bool validation_ok = bad_deadline && bad_budget && duplicate == EBUSY;
 
@@ -809,8 +806,7 @@ static uint64_t kernel_service_ticks(void) {
     return atomic_load_explicit(&ticks, memory_order_relaxed);
 }
 
-static uint64_t kernel_service_reserve_window(uint64_t period,
-                                              uint64_t budget,
+static uint64_t kernel_service_reserve_window(uint64_t period, uint64_t budget,
                                               uint64_t deadline) {
     const uintptr_t irq_state = irq_save();
     const uint64_t result = admit(period, budget, deadline);
@@ -879,12 +875,12 @@ void trap_handler(TrapFrame* frame) {
                 frame->a0 = kernel_service_ticks();
                 break;
             case SYS_RESERVE_WINDOW:
-                frame->a0 = kernel_service_reserve_window(
-                    frame->a0, frame->a1, frame->a2);
+                frame->a0 = kernel_service_reserve_window(frame->a0, frame->a1,
+                                                          frame->a2);
                 break;
             case SYS_RESERVE_RT:
-                frame->a0 = kernel_service_reserve_rt(
-                    frame->a0, frame->a1, frame->a2);
+                frame->a0 =
+                    kernel_service_reserve_rt(frame->a0, frame->a1, frame->a2);
                 break;
             case SYS_RT_COMPLETE:
                 frame->a0 = kernel_service_rt_complete();
@@ -1000,9 +996,8 @@ _Noreturn void kernel_main(const void* fdt_blob) {
         .bss_start = (uintptr_t)__bss_start,
         .bss_end = (uintptr_t)__bss_end,
     };
-    const bool boot_vm_passed =
-        boot_vm_build(&boot_vm_space, &kernel_vm_layout,
-                       platform_boot_vm_descriptor());
+    const bool boot_vm_passed = boot_vm_build(&boot_vm_space, &kernel_vm_layout,
+                                              platform_boot_vm_descriptor());
     BootVmInfo boot_vm_info;
     const bool boot_vm_info_valid =
         boot_vm_passed && boot_vm_get_info(&boot_vm_space, &boot_vm_info);
