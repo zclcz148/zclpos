@@ -34,29 +34,29 @@ full kernel and is not part of the default image.
   validates platform-supplied MMIO descriptors, rejects physical/virtual overlap,
   and maps them into the reserved MMIO VA window.
 - `src/main.c` no longer embeds the QEMU UART, MTIME, or MTIMECMP addresses.
-- **Phase 4.4.3.3 S-mode trap ABI:** `include/arch/trap.h` defines a 288-byte
+- **S-mode Trap ABI:** `include/arch/trap.h` defines a 288-byte
   full-GPR/S-CSR trap frame; `strap.S` installs `stvec`/`sscratch`, saves and
   restores the frame, and returns with `sret`.
-- **Phase 4.4.3.4 S-mode scheduler:** a single-hart round-robin scheduler with
+- **S-mode scheduler:** a single-hart round-robin scheduler with
   caller-owned TCBs/stacks, task-owned frames, delegated breakpoint yield/exit,
   and optional idle fallback. Host tests cover its selection and saved-PC rules.
-- **Phase 4.4.3.5 OpenSBI payload:** a separate QEMU `virt` S-mode ELF with
+- **OpenSBI payload:** a separate QEMU `virt` S-mode ELF with
   `a0/a1` handoff validation, BSS clearing, boot/trap stacks, and two tasks.
   Project QEMU/OpenSBI v1.8 logs confirm S-mode handoff, `sret`, cooperative
   switching, and idle fallback at runtime.
-- **Phase 4.4.3.6 timer preemption:** `s_timer.c` probes SBI TIME, reads `time`,
+- **S-mode timer preemption:** `s_timer.c` probes SBI TIME, reads `time`,
   arms absolute deadlines, and handles STIP (interrupt code 5). The scheduler
   saves the interrupted task frame and round-robin selects the next READY task;
   the QEMU test tasks do not voluntarily yield. Project QEMU/OpenSBI v1.8
   runtime output confirms timer-driven preemption and task/idle completion.
-- **Phase 4.4.3.7 hardening:** timer deadlines remain phase-locked to the prior
+- **Timer hardening:** timer deadlines remain phase-locked to the prior
   absolute deadline; late handlers skip elapsed periods instead of repeatedly
   programming expired deadlines. Scheduler preemption requires an armed timer,
   and task SP values are checked for alignment and stack bounds before saving.
   Host tests cover late/overflow deadline arithmetic, a sole READY task, and
   invalid stack pointers. The user ran the updated GNU RISC-V GCC payload on
   QEMU/OpenSBI v1.8; Host, build, and runtime validation all passed.
-- **Phase 4.4.3.8 stress/measurement:** timer delivery records maximum and total
+- **Scheduler stress measurement:** timer delivery records maximum and total
   deadline lateness plus maximum observed inter-arrival deviation. Each task
   records dispatch count, accumulated run ticks, and maximum uninterrupted run
   slice. The scheduler records distinct-task switches and C decision duration
@@ -74,18 +74,13 @@ initialization still implement the existing M-mode ABI.
 
 The S-mode timer path uses the standard SBI TIME `set_timer` call and the
 architected `time` counter. `make check-s-mode-image` checks the separate payload
-link; `make run-s-mode` is the runtime test target. Phases 4.4.3.5 and 4.4.3.6
-were runtime-validated by the project QEMU/OpenSBI v1.8 run. The user also ran
-Phase 4.4.3.7 with GNU RISC-V GCC and QEMU/OpenSBI v1.8; handoff, timer
-preemption, task exit, and idle completion passed. Phase 4.4.3.8's Host stress,
-GNU RISC-V GCC build, and user-run QEMU/OpenSBI v1.8 three-task runtime workload
-all passed. Phase 4.4.4.4 adds S-mode memory/VM preparation and has passed the user
-GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime check, including a match between the
-reported `/reserved-memory` ranges and the OpenSBI Domain0 firmware regions.
-Phase 4.4.4.5 implements the SATP/high-half activation path and has passed
-user-run GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime acceptance, including
-post-paging SBI console, trap-vector/stack checks, direct-map validation, and
-three-task timer-preemption stress. The default M-mode runtime remains unchanged.
+link; `make run-s-mode` is the runtime test target. The independent S-mode payload's handoff, cooperative scheduling, SBI TIME/STIP
+preemption, timer hardening, and three-task stress workload passed user-run
+GNU RISC-V GCC/QEMU/OpenSBI v1.8 validation. S-mode memory/VM preparation,
+including firmware `/reserved-memory` comparison, also passed. The SATP/high-half
+activation path passed runtime acceptance, including post-paging SBI console,
+Trap vector/stack checks, direct-map validation, and timer-preemption stress.
+The default M-mode runtime remains unchanged.
 
 ### Host tests
 
@@ -97,12 +92,9 @@ three-task timer-preemption stress. The default M-mode runtime remains unchanged
 ### Explicitly deferred
 
 - Full-kernel S-mode migration remains separate from the default M-mode kernel.
-  The isolated S-mode payload has passed hardware-Sv39 runtime validation.
-  Phase 4.4.4.4 memory/VM preparation passed user QEMU/OpenSBI runtime validation.
-  Phase 4.4.4.5 installs SATP in the S-mode
-  trampoline, jumps to the high-half alias, rebases stack/Trap CSRs, activates
-  the direct-map pointer policy, and has passed user-run GNU GCC/QEMU/OpenSBI v1.8
-  runtime checks. This is still a separate bring-up payload, not the full default kernel.
+  The independent S-mode payload has passed QEMU/OpenSBI runtime validation for
+  memory/VM preparation and the SATP/high-half transition. It is still a separate
+  payload, not the full default kernel.
 - Nested S-mode traps and interrupt re-enablement inside the S trap handler;
   the initial scaffold detects nested traps through an `sscratch` sentinel and
   fail-stops; the handler must keep SIE disabled.
@@ -113,44 +105,23 @@ three-task timer-preemption stress. The default M-mode runtime remains unchanged
 - S-mode `time` CSR access must be granted by the SEE (typically
   `mcounteren.TM`) or emulated. The SBI TIME extension being present does not by
   itself guarantee that the `time` CSR is readable; verify this separately for
-  each firmware/board profile.
+  each firmware profile.
 - S-mode UART virtual mapping and platform console initialization.
-- Generic FDT device discovery, PLIC/AIA driver abstraction, and K230 MMIO.
+- Generic FDT device discovery, PLIC/AIA driver abstraction, and platform-specific MMIO.
   The current QEMU MMIO descriptor is still a static platform profile, not an
   FDT-driven device enumerator.
 - SMP locks, per-hart state, IPI, and remote TLB shootdown.
 
-### K230 target policy
+### Current platform scope
 
-The first real-board target is confirmed as **CanMV-K230 V3.0** by the user. The current
-QEMU `virt` backend remains the regression platform. K230-specific addresses,
-clock setup, interrupt routing, DDR reservations, boot firmware handoff, and
-PTE attributes must come from the exact board's DTB, official SDK, and technical
-reference manual. No K230 register constants are introduced in this phase.
+The only supported execution and regression platform in the current project scope is QEMU `virt`. Its UART, timer, interrupt-controller and MMIO descriptors are maintained in `src/platform/qemu_virt/platform.c` and `virt.dts`.
 
-The K230 SDK boot chain documented by Canaan is BootROM → U-Boot SPL → U-Boot
-→ OpenSBI-wrapped payload → Linux. A standalone zclpos image must define its
-own supported handoff point rather than assuming it can replace an arbitrary
-stage in that chain.
-
-The upstream QEMU K230 machine models one C908 little core plus CLINT, PLIC,
-watchdogs, UARTs, and selected SoC devices; it is useful for an intermediate
-software test, but it is not a substitute for the physical CanMV V3.0 board.
-QEMU documentation also notes T-Head MAEE page-table attributes in K230 SDK
-Linux kernels. An upstream K230 Linux bring-up discussion reports C908 Sv39
-support and both Svpbmt/MAEE, with `CSR.MXSTATUS[21]` selecting the attribute
-interpretation. The reported MAEE zero encoding is non-cacheable; using standard
-Svpbmt requires M-mode firmware to clear that selector before S-mode entry.
-zclpos currently emits standard Sv39 PTEs without PBMT attributes. The exact
-board firmware's MXSTATUS state and cache-maintenance requirements must be
-verified before any CanMV-K230 `satp` transition. The QEMU S-mode transition
-does not authorize the same operation on the physical board.
+No physical-board boot path, SoC-specific CSR/PTE policy, board device driver, or hardware bring-up procedure is maintained. Do not infer hardware compatibility from the QEMU S-mode results. Hardware work is excluded unless the user explicitly confirms that the board is operational and requests that work to resume.
 
 
 ## M-mode Monitor / S-mode Kernel design
 
-**Status:** Architecture proposal and migration record. The separate QEMU S-mode
-payload now implements the initial low-to-high Sv39 transition in Phase 4.4.4.5;
+**Status:** Architecture proposal and migration record. The separate QEMU S-mode payload implements the initial low-to-high Sv39 transition;
 this document remains the broader M-mode Monitor/S-mode Kernel architecture
 proposal and is not the runtime acceptance record.
 
@@ -170,7 +141,7 @@ The design must preserve the existing scheduling and allocator algorithms wherev
 
 The kernel must depend on a documented SBI interface rather than on private M-mode implementation details.
 
-For the first S-mode implementation and for ordinary board bring-up, use OpenSBI or the SoC vendor's SBI-compatible firmware as the M-mode SEE. Do not immediately create a second full firmware stack inside zclpos. A small project-owned M-mode monitor may be added later for experiments or a product that explicitly requires ownership of the machine firmware, but it must implement the same kernel-facing SBI contract.
+For S-mode execution, use OpenSBI or another SBI-compatible firmware as the M-mode SEE. Do not immediately create a second full firmware stack inside zclpos. A small project-owned M-mode monitor may be added later for experiments or a product that explicitly requires ownership of the machine firmware, but it must implement the same kernel-facing SBI contract.
 
 This gives two valid deployment forms without changing the S-mode kernel:
 
@@ -388,16 +359,13 @@ reads the physical DTB through the firmware-provided identity mapping before
 RAM regions or page tables are available.
 
 The generic memory and page-table modules implement the software contract and
-Host arithmetic tests. The separate S-mode path now installs SATP through
-`s_mode_vm.S`, verifies high-half execution, and activates the direct-map policy
-(Phase 4.4.4.5); GNU GCC/QEMU runtime acceptance for that transition is still
-pending. The default M-mode runtime remains Bare. Physical addresses remain the
+Host arithmetic tests. The separate S-mode path installs SATP through `s_mode_vm.S`, verifies high-half execution, and activates the direct-map policy; GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime acceptance for that transition has passed. The default M-mode runtime remains Bare. Physical addresses remain the
 allocator's ownership/accounting currency; virtual pointers are CPU access
 addresses.
 
 MMIO mapping must be created from the platform resource list and use appropriate page permissions. PTE bits must not be repurposed as generic cacheability controls. Device attributes and DMA coherency are platform/PMA/IOMMU responsibilities; optional PBMT support must be detected and handled only by a separately reviewed implementation.
 
-### 10. Platform interfaces to introduce before board porting
+### 10. Platform interfaces
 
 Minimum kernel-facing interfaces:
 
@@ -431,7 +399,7 @@ int irq_enable(unsigned int irq);
 int irq_disable(unsigned int irq);
 ```
 
-The first pass can implement only QEMU `virt`. The point is to make all other kernel code call the interface, not to support every SoC immediately.
+The current implementation uses the QEMU `virt` backend only. The point is to keep generic kernel code behind these interfaces; adding another platform is not part of the current work.
 
 ### 11. SMP policy
 
@@ -447,7 +415,7 @@ Shared allocators, page tables, task queues and RT reservations need defined loc
 
 This is more than a device port. If the eventual chip is multicore, SMP correctness is a separate work package and should be tested before the data plane is spread across cores.
 
-### 12. Migration impact assessment
+### 12. Architectural adaptation boundaries
 
 #### 12.1 Reusable with little or no algorithmic change
 
@@ -472,20 +440,11 @@ This is more than a device port. If the eventual chip is multicore, SMP correctn
 
 These are expected changes to narrow low-level modules. They should not require replacing the scheduler or allocator algorithms.
 
-#### 12.3 Porting difficulty by target class
+The largest architectural risk is allowing platform-specific assumptions, privilege assumptions, and single-hart assumptions to spread through generic kernel code. Keep those concerns behind explicit interfaces even while QEMU `virt` is the only supported platform.
 
-| Target class | Expected work | Main risks |
-|---|---|---|
-| Single-hart SoC, OpenSBI, FDT, standard PLIC/ACLINT or compatible timer, ordinary UART | Moderate bring-up; mostly platform description and a few drivers | Clock frequency, memory map, firmware reservation, PMP, UART/IRQ wiring |
-| Single-hart SoC with AIA (APLIC/IMSIC) or Sstc-specific timer path | Moderate; add the corresponding standard driver/backend | Interrupt routing and extension enablement |
-| Multi-hart SoC with standard SBI/FDT | Substantial SMP validation in addition to board bring-up | Per-hart state, locks, IPI, TLB shootdown, cache coherency |
-| Proprietary boot firmware, non-standard interrupt controller, no usable DTB/SBI, protected memory or non-coherent DMA | High platform integration; possibly additional firmware work | Boot contract, PMP/security domains, DMA/IOMMU/cache maintenance, device-specific drivers |
+### 13. Project status ownership
 
-The largest future risk is not the RISC-V ISA itself. It is allowing board-specific assumptions, privilege assumptions, and single-hart assumptions to spread through core kernel code.
-
-### 13. Project phase status
-
-The phase-by-phase implementation status is maintained only in the [project roadmap](project-roadmap.md). This architecture document records privilege boundaries, platform constraints, and migration invariants; it does not maintain a second milestone list.
+The implementation status is maintained only in the [project roadmap](project-roadmap.md). This architecture document records privilege boundaries, platform constraints, and migration invariants; it does not maintain a second milestone list.
 
 ### 14. Full-kernel S-mode migration gates (future)
 
@@ -512,7 +471,7 @@ These checks accept the isolated S-mode Sv39 bring-up payload; they do not autom
 - [QEMU `virt` documentation](https://www.qemu.org/docs/master/system/riscv/virt.html): supported virtual devices, generated DTB, boot options, CLINT/ACLINT and PLIC/AIA variants.
 - [OpenSBI Platform Support Guideline](https://github.com/riscv-software-src/opensbi/blob/master/docs/platform_guide.md): platform-specific hooks behind the platform-independent SBI library.
 
-### OpenSBI delegation constraint discovered in Phase 4.4.3.5
+### OpenSBI delegation constraint discovered in the OpenSBI payload
 
 S-mode ECALL (exception cause 9) is the SBI call path into the M-mode SEE and is
 not delegated by the standard OpenSBI delegation policy. The cooperative scheduler

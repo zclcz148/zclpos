@@ -172,12 +172,12 @@ callee-saved 执行流 ABI，不是 `ArchSTrapTaskContext` 的替代品。
 显式使用 32-bit EBREAK（关闭 RVC 压缩），因此恢复 PC 固定前进 4 字节。S-mode
 ECALL cause 9 保留给 M-mode SBI 服务，不用于内核内部调度。调度器只在没有普通
 READY 任务时选择可选 idle task；如果未配置 idle task 且所有普通任务退出，当前实现
-返回 NULL 并进入 Trap fail-stop。Phase 4.4.3.6 增加单 hart SBI TIME 定时器后，`scause` interrupt code 5（STIP）
+返回 NULL 并进入 Trap fail-stop。单 hart SBI TIME 定时器启用后，`scause` interrupt code 5（STIP）
 会触发 round-robin 抢占：保存当前任务的完整现场（异步中断不修改 `sepc`），
 选择下一个 READY 任务，并按上一绝对 deadline 推进固定 interval；若处理器延迟导致周期已过，则跳过过期周期并将 deadline 推进到未来，避免重设一个已过期的 deadline。
 当 idle 成为当前任务时，定时器被设置为 `UINT64_MAX` 并屏蔽 `sie.STIE`。保存 Trap frame 前检查任务 SP 的 16 字节对齐和任务栈边界。当前仍不支持
-外部中断确认、动态创建、锁、SMP 或用户态隔离。Phase 4.4.3.7 已由用户在 GNU
-RISC-V GCC + QEMU/OpenSBI v1.8 上实测通过。Phase 4.4.3.8 为 TCB 增加饱和计数的
+外部中断确认、动态创建、锁、SMP 或用户态隔离。该路径已由用户在 GNU
+RISC-V GCC + QEMU/OpenSBI v1.8 上实测通过。调度诊断为 TCB 增加饱和计数的
 `dispatch_count`、`runtime_ticks` 和 `max_run_ticks`；调度器另记录不同任务之间的
 `context_switch_count`，以及 C 层 scheduler decision 的最大/累计 tick 和样本数。
 Timer backend 记录最大/累计 deadline lateness 与最大 observed inter-arrival deviation。

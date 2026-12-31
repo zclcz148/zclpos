@@ -1,6 +1,6 @@
 # Memory management and virtual memory
 
-This document describes the implemented memory path from FDT discovery through physical allocation, kernel allocation, page tables, and boot mappings. It is organized by subsystem; phase numbers are retained only as historical milestones.
+本文档按子系统描述从 FDT 发现、物理页分配、内核动态分配到 Sv39 页表和启动映射的实现。这里记录长期有效的接口契约和限制，不再按开发阶段拆分。
 
 ## Physical memory discovery and page allocation
 
@@ -44,7 +44,7 @@ RISC-V 启动约定中，`a0` 是启动 hart ID，`a1` 是 FDT 指针。`start.S
 
 这不是虚拟内存管理器，不提供页表、用户/内核隔离、DMA 约束、NUMA 或 SMP 锁。FDT 解析只覆盖当前所需的 memory 与 reservation 子集。启用多个 hart 前，必须为分配器加入锁或每 hart 分配策略。真实板卡还需验证其固件传入 FDT 的生命周期和地址映射。
 
-`MemoryInfo` 另外报告 `/reserved-memory` 是否存在、其中静态 `reg` 区间数量、与 RAM 重叠的区间数量以及 `no-map` 区间数量；`memory_get_firmware_reservation()` 可读取每个原始区间的物理起点和长度，用于固件审计日志。Phase 4.4.4.4 的独立 S-mode payload 要求该节点至少包含一个静态 `reg` 区间；这是 OpenSBI bring-up 的 fail-closed 门槛。OpenSBI 可能把 PMP 保护区标为普通 reserved（`no-map` 不一定存在），这些页面仍会从分配器排除；只有 `no-map` 才会从普通 direct-map 范围剔除。节点存在并不单独证明所有 firmware/PMP 区域都已完整列出，仍需检查真实 handoff DTB。
+`MemoryInfo` 另外报告 `/reserved-memory` 是否存在、其中静态 `reg` 区间数量、与 RAM 重叠的区间数量以及 `no-map` 区间数量；`memory_get_firmware_reservation()` 可读取每个原始区间的物理起点和长度，用于固件审计日志。独立 S-mode/OpenSBI payload 要求该节点至少包含一个静态 `reg` 区间；这是当前 OpenSBI 启动配置的 fail-closed 门槛。OpenSBI 可能把 PMP 保护区标为普通 reserved（`no-map` 不一定存在），这些页面仍会从分配器排除；只有 `no-map` 才会从普通 direct-map 范围剔除。节点存在并不单独证明所有 firmware/PMP 区域都已完整列出，仍需检查真实 handoff DTB。
 
 ### 本地测试命令
 
@@ -59,7 +59,7 @@ QEMU 串口验收至少应看到 `MEMORY fdt=PASS`、`MEMORY page-allocator=PASS
 
 ### Scope
 
-This phase adds a general-purpose kernel heap on top of the physical
+This subsystem adds a general-purpose kernel heap on top of the physical
 page-frame allocator. It remains single-hart and does not add user address
 spaces or SMP synchronization. Heap extents retain their physical base for
 release, while all extent metadata is accessed through `memory_phys_to_virt()`.
@@ -141,8 +141,7 @@ RISC-V GNU GCC toolchain remains a required local acceptance step.
 
 ### Scope
 
-Phase 4.3 adds a small-object allocation layer in front of the Phase 4.2
-kernel heap. The public `kmalloc` / `kcalloc` / `kfree` interface is unchanged.
+This subsystem adds a small-object allocation layer in front of the kernel heap. The public `kmalloc` / `kcalloc` / `kfree` interface is unchanged.
 The allocator remains M-mode and single-hart. It does not provide SMP
 synchronization, per-CPU caches, user address spaces, or user isolation.
 
@@ -212,7 +211,7 @@ the corresponding SATP value; it does not itself install SATP or perform a
 privilege transition. The separate S-mode architecture path installs the
 prepared root only after mapping preflight and keeps the default M-mode path
 unchanged. The S-mode activation contract and runtime gate are described in
-[Phase 4.4.4.5](sv39-activation-phase4.4.4.5.md).
+[S-mode Sv39 activation](#live-s-mode-sv39-activation).
 
 ### Page-table representation
 
@@ -315,12 +314,12 @@ non-overlapping 1-GiB windows:
 | MMIO | `0xffffffE000000000` | `0xffffffE040000000` | Device register mappings |
 
 These are address-space reservations. The direct-map window is limited to
-1 GiB. Phase 4.4.2.2 uses the following offset convention:
+1 GiB. 当前实现使用以下 offset convention:
 `VA = VM_LAYOUT_DIRECT_MAP_BASE + (PA - MemoryInfo.physical_base)`. The mapper
 rejects a discovered physical span larger than this window and leaves holes
 between RAM banks unmapped. The default M-mode image keeps these tables
 prepared-only; the separate S-mode payload installs its independently prepared
-root through the Phase 4.4.4.5 trampoline.
+root through the S-mode Sv39 activation trampoline.
 
 ### Linker symbols
 
@@ -338,20 +337,18 @@ boot code continues to clear exactly `[__bss_start, __bss_end)`.
 `make test-vm-layout-host` checks Sv39 canonical-address sign extension,
 page alignment, ordered/non-overlapping reservations, and expected 1-GiB
 window sizes. The RISC-V link itself checks all exported section boundaries
-with linker `ASSERT`s. Phase 4.4.2.2 adds the boot mapper and RAM-bank
-enumeration used by the map builder.
+with linker `ASSERT`s. The boot mapper and RAM-bank enumeration are exercised by the map builder.
 
 ### Explicit non-goals
 
-- The generic manager does not write `satp` or execute `SFENCE.VMA`; the
-  separate S-mode activation routine owns that architecture-specific transition.
+- The generic manager does not write `satp` or execute `SFENCE.VMA`; the separate S-mode activation routine owns that architecture-specific transition.
 - No M-mode to S-mode transition in the default M-mode runtime.
 - No MMIO cacheability/PBMT policy.
 - No changes to trap, context-switch, scheduler, Heap, Slab, or page allocator.
 
 
 
-## PA/VA access contract (Phase 4.4.4.2)
+## PA/VA access contract
 
 The physical page allocator API is explicitly PA-based. Callers must not cast a
 returned `uintptr_t` to a pointer. They must obtain an access pointer with
@@ -374,21 +371,21 @@ The contract is applied to all current consumers:
 `memory_direct_map_activate()` is a one-way runtime state transition and must
 only be called after the direct-map entries are installed and active. The
 default M-mode runtime does not call it. The independent S-mode payload now calls
-it only after the Phase 4.4.4.5 SATP transition has reached the high-half entry.
+it only after the S-mode Sv39 activation SATP transition has reached the high-half entry.
 
 Host regression checks both identity conversion before activation and the
 non-identity direct-map address formula after activation. It also verifies
 that a RAM hole and a `no-map` carveout cannot be translated. Host checks
 validate address arithmetic and range policy; they do not emulate hardware
 Sv39 translation. The separate QEMU/OpenSBI S-mode runtime is the hardware-page-
-walk and high-half execution check for Phase 4.4.4.5.
+walk and high-half execution check for S-mode Sv39 activation.
 
 ## Boot mapping construction
 
 ### Scope and execution-mode boundary
 
 This increment constructs and software-validates the initial Sv39 mapping set
-using the page-table manager from Phase 4.4.1. The existing kernel remains in
+using the page-table manager from the initial Sv39 implementation. The existing kernel remains in
 M-mode. The builder does not write `satp`, execute `SFENCE.VMA`, change
 privilege level, or change the runtime address used by the current kernel.
 
@@ -479,25 +476,30 @@ active.
   constants.
 - Define device memory attributes using platform capabilities/PMA and any
   detected, supported extensions.
-- The S-mode image identity aliases are retired by Phase 4.4.4.6 after the
-  high-half/direct-map transition. Runtime acceptance for that phase remains
-  pending; this does not remove arbitrary low mappings or change M-mode.
+- The S-mode image identity aliases are retired after the high-half/direct-map transition. The implementation and Host coverage exist; GNU RISC-V GCC/QEMU runtime acceptance remains pending. This does not remove arbitrary low mappings or change M-mode.
 - Add per-task address spaces, page-fault policy, and isolation only after the
   single-address-space S-mode activation is stable.
 - Add SMP TLB shootdown and page-table synchronization before multi-hart use.
 
 
-### Platform MMIO ownership update (Phase 4.4.3.2)
+### Platform MMIO ownership update
 
 The original QEMU `virt` MMIO ranges are now supplied through `BootVmPlatform`
 by `src/platform/qemu_virt/platform.c`. The generic boot mapping constructor
 validates and maps descriptors without embedding UART/CLINT/PLIC/VirtIO physical
-addresses. Device discovery is still static for QEMU and is not yet parsed from
-FDT; a K230 platform descriptor is intentionally not fabricated before its
-board DTB and firmware handoff are inspected.
+addresses. Device discovery is still static for QEMU and is not yet parsed from FDT. No non-QEMU platform descriptor is part of the current scope.
 
 
-## Live S-mode Sv39 activation (Phase 4.4.4.5)
+## Correctness decisions and ownership invariants
+
+- Physical address zero is reserved as the page-allocation failure sentinel. If FDT reports RAM beginning at PA 0, page zero is deliberately excluded from the usable allocation bitmap so a successful allocation can never be confused with failure.
+- All static `/reserved-memory` ranges are excluded from allocation. `no-map` ranges are additionally excluded from ordinary direct-map RAM mappings; a firmware reservation without `no-map` remains reserved from allocation but may be mapped when the firmware contract permits it.
+- Unsupported dynamic `/reserved-memory` `size` reservations and non-empty `/reserved-memory/ranges` fail initialization rather than being guessed.
+- Page allocator APIs return PA; callers retain PA for ownership/free and use `memory_phys_to_virt()` for CPU access. Heap and Slab metadata retain physical backing addresses separately from virtual access pointers.
+- A page-table builder failure rolls back intermediate page-table pages. Unmapping prunes empty page-table branches. The generic page-table code does not perform architectural TLB fencing.
+- The QEMU `virt` MMIO list is supplied by the platform descriptor, not embedded in generic VM code. Device discovery remains static for this platform profile.
+
+## Live S-mode Sv39 activation
 
 The generic `sv39.c` and `boot_vm.c` modules remain privilege-neutral: they
 allocate page tables, install PTEs, validate translations, and build a SATP
@@ -518,11 +520,10 @@ tables through the active direct map, validates the Boot VM, and performs a
 page-allocation plus direct-map read/write probe. Only after these checks does
 it initialize the S-mode trap stack, tasks, timer, and scheduler. The first
 activation does not remove identity mappings, enable SMP, or alter the default
-M-mode image. Runtime acceptance is tracked in
-[the Phase 4.4.4.5 record](sv39-activation-phase4.4.4.5.md).
+M-mode image. This transition has passed GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime acceptance.
 
 
-## S-mode identity-map retirement (Phase 4.4.4.6)
+## S-mode identity-map retirement
 
 After the high-half entry has activated the direct-map PA-to-VA policy and
 revalidated the prepared page tables, `boot_vm_retire_identity()` preflights
@@ -531,15 +532,11 @@ removed physical translation and lets `sv39_unmap()` reclaim empty identity-
 only page-table branches. The generic helper edits page tables but does not
 issue architectural TLB fences.
 
-The S-mode caller executes local `sfence.vma x0, x0` immediately after the
-unmap sequence. It then uses `boot_vm_validate_retired()` to prove that image
+The S-mode caller executes local `sfence.vma x0, x0` immediately after the unmap sequence. It then uses `boot_vm_validate_retired()` to prove that image
 identity aliases are absent while high-half kernel aliases, RAM direct-map
 aliases, MMIO mappings, RAM-hole exclusions, and no-map exclusions remain
 correct. A fresh direct-map allocation/read-write/free probe follows. SBI
 console output and the existing SBI TIME timer-preemption stress execute only
 after retirement, exercising the post-retirement ECALL and Trap paths.
 
-The Host memory suite tests the page-table mutation and table reclamation. It
-cannot emulate a hardware TLB or prove the architectural fence; the S-mode
-QEMU runtime gate must still pass before this phase is accepted. See the
-[Phase 4.4.4.6 record](sv39-identity-retirement-phase4.4.4.6.md).
+The Host memory suite tests the page-table mutation and table reclamation. It cannot emulate a hardware TLB or prove the architectural fence; GNU RISC-V GCC/QEMU runtime acceptance remains required.
