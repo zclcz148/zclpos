@@ -40,10 +40,10 @@
 
 ## 4. 系统调用封装契约
 
-调用路径：任务 → `ecall` → `trap.S` → `trap_handler` → `trap_restore` → 任务。
+调用路径：任务 → `ecall` → `arch/riscv/mode_m/trap.S` → `trap_handler` → `trap_restore` → 任务。
 
 - C 内联汇编必须将 `a0` 声明为读写操作数，将 `a1`、`a2`、`a7` 声明为输入，并声明 `memory` clobber。
-- `trap.S` 保存并恢复调用者保存寄存器，以及 `mepc`、`mstatus`。
+- `arch/riscv/mode_m/trap.S` 保存并恢复调用者保存寄存器，以及 `mepc`、`mstatus`。
 - `trap_handler` 读取 `a0..a2`、`a7`，只改写陷阱帧中的 `a0` 和 `mepc`。
 - 不得给系统调用 `asm volatile` 添加 `nomem` 等与实际行为不符的优化承诺。
 
@@ -66,7 +66,7 @@
 | `mepc` | 128 |
 | `mstatus` | 136 |
 
-编译期 `_Static_assert` 对大小与关键偏移进行校验。`TaskContext` 为 112 字节，对应 `switch.S` 保存的 `ra`、`sp`、`s0..s11`。
+编译期 `_Static_assert` 对大小与关键偏移进行校验。`TaskContext` 为 112 字节，对应 `arch/riscv/mode_m/context_switch.S` 保存的 `ra`、`sp`、`s0..s11`。
 
 ## 6. 窗口表与准入控制
 
@@ -117,7 +117,7 @@
 ## 10. S-mode trap-frame ABI（独立 S-mode payload，未接入默认 M-mode）
 
 S-mode 使用独立的 `ArchSTrapFrame`，不复用当前 M-mode 的 144 字节
-`TrapFrame`。定义位于 `include/arch/trap.h`，汇编入口位于 `strap.S`。
+`TrapFrame`。定义位于 `include/arch/trap.h`，汇编入口位于 `arch/riscv/mode_s/trap.S`。
 
 | 字段 | 偏移 | 说明 |
 |---|---:|---|
@@ -132,7 +132,7 @@ S-mode 使用独立的 `ArchSTrapFrame`，不复用当前 M-mode 的 144 字节
 提供足以容纳 288 字节 TrapFrame 和最坏 handler 调用深度的已映射可写 per-hart
 Trap 栈；当前尚未实现该栈的分配器。
 
-`strap.S` 通过 `sscratch` 切换到每 hart 的专用陷阱栈，保存完整整数寄存器
+`arch/riscv/mode_s/trap.S` 通过 `sscratch` 切换到每 hart 的专用陷阱栈，保存完整整数寄存器
 和上述 CSR，调用 `s_trap_handler(frame)`，再恢复 handler 返回的 frame 并执行
 `sret`。返回 frame 必须非空、16 字节对齐且在 `sret` 完成前持续有效；空指针或
 未对齐指针会进入 fatal `wfi` 循环。分发钩子可以返回原陷阱帧，也可以返回另一个
@@ -145,7 +145,7 @@ Trap 栈；当前尚未实现该栈的分配器。
 per-hart Trap 栈上的现场只在当前 Trap 期间有效，调度器需要保留任务状态时，必须
 先通过 `arch_s_trap_task_context_save()` 将其复制到 TCB 内的持久化帧。任务退出或
 销毁时先调用 `arch_s_trap_task_context_invalidate()`，并且只有在该任务不再是当前
-返回目标后才能回收 TCB/栈。当前 M-mode `TaskContext` 属于 `switch.S` 的 112 字节
+返回目标后才能回收 TCB/栈。当前 M-mode `TaskContext` 属于 `arch/riscv/mode_m/context_switch.S` 的 112 字节
 callee-saved 执行流 ABI，不是 `ArchSTrapTaskContext` 的替代品。
 
 首次启动通过 `arch_s_trap_task_context_init_entry()` 构造相同的 288 字节返回帧，

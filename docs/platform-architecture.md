@@ -35,7 +35,7 @@ full kernel and is not part of the default image.
   and maps them into the reserved MMIO VA window.
 - `src/main.c` no longer embeds the QEMU UART, MTIME, or MTIMECMP addresses.
 - **S-mode Trap ABI:** `include/arch/trap.h` defines a 288-byte
-  full-GPR/S-CSR trap frame; `strap.S` installs `stvec`/`sscratch`, saves and
+  full-GPR/S-CSR trap frame; `arch/riscv/mode_s/trap.S` installs `stvec`/`sscratch`, saves and
   restores the frame, and returns with `sret`.
 - **S-mode scheduler:** a single-hart round-robin scheduler with
   caller-owned TCBs/stacks, task-owned frames, delegated breakpoint yield/exit,
@@ -65,11 +65,21 @@ full kernel and is not part of the default image.
   before reporting measurements. Host stress tests and GNU GCC/QEMU/OpenSBI v1.8 runtime
   validation pass.
 
+### Assembly source layout
+
+Assembly sources are grouped by execution privilege and purpose:
+
+- `arch/riscv/mode_m/`: M-mode entry, trap handling, and task context switching.
+- `arch/riscv/mode_s/`: the independent OpenSBI S-mode entry, trap handling, and Sv39 transition trampoline.
+- `tests/asm/`: assembly probes used only by the M-mode regression tests (callee-saved registers, timer-preemption register preservation, and synchronous exception recovery).
+
+The Makefile keeps the M-mode and S-mode object lists separate. The S-mode trap source is shared by the standalone trap ABI checks and the OpenSBI image; test probes are linked only into the M-mode regression image.
+
 ### Build contract
 
 The current complete kernel remains M-mode only. The Makefile defaults to
 `PRIVILEGE=M` and `PLATFORM=qemu_virt`. Do not set `PRIVILEGE=S` for a complete
-kernel yet: `start.S`, `trap.S`, `switch.S`, `main.c`, and the timer/interrupt
+kernel yet: `arch/riscv/mode_m/entry.S`, `arch/riscv/mode_m/trap.S`, `arch/riscv/mode_m/context_switch.S`, `main.c`, and the timer/interrupt
 initialization still implement the existing M-mode ABI.
 
 The S-mode timer path uses the standard SBI TIME `set_timer` call and the
@@ -191,7 +201,7 @@ The initial zclpos S-mode entry contract should match the conventional RISC-V fi
 
 The FDT pointer is a physical address at the firmware boundary. The early entry code must preserve it before using argument registers for other work.
 
-The current `start.S` already reads the FDT pointer from `a1`, but the current `-bios none` path enters the kernel in M-mode. The new S-mode entry must not assume that this old privilege state remains true.
+The current `arch/riscv/mode_m/entry.S` already reads the FDT pointer from `a1`, but the current `-bios none` path enters the kernel in M-mode. The new S-mode entry must not assume that this old privilege state remains true.
 
 The current linker places the kernel at `0x80000000`, the start of QEMU `virt` RAM. That address must not be blindly reused with an OpenSBI firmware image: the firmware has its own resident code/data/stack footprint and the kernel load address must be selected from the actual firmware/QEMU boot layout. The S-mode profile must verify non-overlap and reserve all firmware-owned RAM before the allocator starts. Do not hard-code a guessed replacement address until the selected QEMU/OpenSBI build has been inspected.
 
@@ -301,7 +311,7 @@ Drivers bind by `compatible` strings and validate resource sizes/alignment befor
 
 #### 8.2 Suggested source boundaries
 
-The directory layout can be introduced gradually; no mass file move is required in the first implementation:
+The following is a broader proposed source boundary. The assembly files currently present in the repository are organized as described in [Assembly source layout](#assembly-source-layout):
 
 ```text
 arch/riscv/
@@ -359,7 +369,7 @@ reads the physical DTB through the firmware-provided identity mapping before
 RAM regions or page tables are available.
 
 The generic memory and page-table modules implement the software contract and
-Host arithmetic tests. The separate S-mode path installs SATP through `s_mode_vm.S`, verifies high-half execution, and activates the direct-map policy; GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime acceptance for that transition has passed. The default M-mode runtime remains Bare. Physical addresses remain the
+Host arithmetic tests. The separate S-mode path installs SATP through `arch/riscv/mode_s/vm_transition.S`, verifies high-half execution, and activates the direct-map policy; GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime acceptance for that transition has passed. The default M-mode runtime remains Bare. Physical addresses remain the
 allocator's ownership/accounting currency; virtual pointers are CPU access
 addresses.
 

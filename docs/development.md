@@ -55,7 +55,7 @@ make test-s-mode
 
 ## 5. 汇编与 ABI 检查
 
-S-mode Sv39 trampoline `s_mode_vm.S` 的执行顺序为：关闭 SIE；在 Bare 状态执行本 hart `sfence.vma`；写入 SATP；再次执行 `sfence.vma`；设置高半区 `stvec` / `sscratch`；切换高半区启动栈；跳转到高半区 C entry。
+S-mode Sv39 trampoline `arch/riscv/mode_s/vm_transition.S` 的执行顺序为：关闭 SIE；在 Bare 状态执行本 hart `sfence.vma`；写入 SATP；再次执行 `sfence.vma`；设置高半区 `stvec` / `sscratch`；切换高半区启动栈；跳转到高半区 C entry。
 
 trampoline 不调用 C，也不返回旧地址空间。TrapFrame 和 TaskContext 的大小、字段偏移由 `_Static_assert` 固定，并与汇编布局保持一致。
 

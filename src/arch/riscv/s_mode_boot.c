@@ -1,3 +1,4 @@
+#include "arch/irq.h"
 #include "arch/s_task.h"
 #include "arch/s_timer.h"
 #include "arch/trap.h"
@@ -27,6 +28,7 @@ static ArchSTask task_a;
 static ArchSTask task_b;
 static ArchSTask task_c;
 static ArchSTask idle_task;
+static ArchSWaitQueue s_mode_wait_queue;
 static BootVmSpace boot_vm_space;
 static uintptr_t s_mode_image_physical_start;
 static uint64_t s_mode_satp_expected;
@@ -39,6 +41,9 @@ static volatile bool task_c_finished;
 static volatile uint64_t task_a_jobs;
 static volatile uint64_t task_b_jobs;
 static volatile uint64_t task_c_jobs;
+static volatile bool task_a_wait_resumed;
+static volatile bool task_b_wait_resumed;
+static volatile bool wait_queue_wake_policy_passed;
 
 extern uint8_t __s_mode_image_start[];
 extern uint8_t __s_mode_boot_stack_bottom[];
@@ -245,6 +250,11 @@ static BootVmKernelLayout s_mode_kernel_layout(void) {
 
 static void task_a_entry(void* argument) {
     (void)argument;
+    const ArchIrqState irq_state = arch_irq_save();
+    arch_s_task_block(&s_mode_wait_queue);
+    arch_irq_restore(irq_state);
+    task_a_wait_resumed = true;
+
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
             ++task_a_progress;
@@ -257,6 +267,11 @@ static void task_a_entry(void* argument) {
 
 static void task_b_entry(void* argument) {
     (void)argument;
+    const ArchIrqState irq_state = arch_irq_save();
+    arch_s_task_block(&s_mode_wait_queue);
+    arch_irq_restore(irq_state);
+    task_b_wait_resumed = true;
+
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
             ++task_b_progress;
@@ -269,6 +284,30 @@ static void task_b_entry(void* argument) {
 
 static void task_c_entry(void* argument) {
     (void)argument;
+
+    /* Equal-deadline EDF ties follow task registration order: A, then B. */
+    const ArchIrqState wake_test_irq_state = arch_irq_save();
+    const bool blocked_count_valid =
+        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 2U;
+    const size_t wake_one_count =
+        arch_s_wait_queue_wake_one(&s_mode_wait_queue);
+    const bool wake_one_valid = wake_one_count == 1U &&
+        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 1U &&
+        task_a.state == ARCH_S_TASK_READY &&
+        task_b.state == ARCH_S_TASK_BLOCKED;
+    const size_t wake_all_count =
+        arch_s_wait_queue_wake_all(&s_mode_wait_queue);
+    const bool wake_all_valid = wake_all_count == 1U &&
+        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 0U &&
+        task_a.state == ARCH_S_TASK_READY &&
+        task_b.state == ARCH_S_TASK_READY;
+    wait_queue_wake_policy_passed = blocked_count_valid && wake_one_valid &&
+                                    wake_all_valid;
+    arch_irq_restore(wake_test_irq_state);
+    if (!wait_queue_wake_policy_passed)
+        s_mode_fail("wait queue FIFO wake-one/wake-all");
+    arch_s_task_yield();
+
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
             ++task_c_progress;
@@ -293,6 +332,11 @@ static _Noreturn void idle_entry(void* argument) {
 
     const bool tasks_finished = task_a_finished && task_b_finished &&
                                 task_c_finished;
+    const bool wait_queue_valid = task_a_wait_resumed &&
+                                  task_b_wait_resumed &&
+                                  wait_queue_wake_policy_passed &&
+                                  arch_s_wait_queue_waiter_count(
+                                      &s_mode_wait_queue) == 0U;
     const bool progress_valid = task_a_progress != 0U &&
                                 task_b_progress != 0U &&
                                 task_c_progress != 0U;
@@ -325,11 +369,14 @@ static _Noreturn void idle_entry(void* argument) {
         reservation_a.budget_exhaustions == 0U &&
         reservation_b.budget_exhaustions == 0U &&
         reservation_c.budget_exhaustions == 0U;
-    const bool pass = tasks_finished && progress_valid && dispatch_coverage &&
-                      runtime_valid && scheduler_valid && jobs_valid;
+    const bool pass = tasks_finished && wait_queue_valid && progress_valid &&
+                      dispatch_coverage && runtime_valid && scheduler_valid &&
+                      jobs_valid;
 
     s_mode_console_write("\nzclpos S-mode EDF: ");
     s_mode_console_write(pass ? "PASS" : "FAIL");
+    s_mode_console_write(" wait-queue=");
+    s_mode_console_write(wait_queue_valid ? "PASS" : "FAIL");
     s_mode_console_write(" task-exit=");
     s_mode_console_write(tasks_finished ? "PASS" : "FAIL");
     s_mode_console_write(" progress=");
@@ -403,6 +450,8 @@ static _Noreturn void s_mode_start_scheduler(void) {
     /* All runtime pointers are created here, after high-half execution. */
     arch_s_trap_init(trap_stack_top);
     if (!arch_s_scheduler_init()) s_mode_fail("scheduler init");
+    if (!arch_s_wait_queue_init(&s_mode_wait_queue))
+        s_mode_fail("wait queue init");
     if (!arch_s_task_init(&task_a, task_a_stack, sizeof(task_a_stack),
                           task_a_entry, NULL) ||
         !arch_s_task_init(&task_b, task_b_stack, sizeof(task_b_stack),

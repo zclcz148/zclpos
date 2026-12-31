@@ -10,7 +10,7 @@
 
 ### 启动接口
 
-RISC-V 启动约定中，`a0` 是启动 hart ID，`a1` 是 FDT 指针。`start.S` 在清零 `.bss` 前将 `a1` 保存到 `s0`，设置启动栈后调用 `kernel_main(fdt_blob)`。链接脚本导出 `__kernel_start` / `__kernel_end`，分配器据此排除整个内核镜像。
+RISC-V 启动约定中，`a0` 是启动 hart ID，`a1` 是 FDT 指针。`arch/riscv/mode_m/entry.S` 在清零 `.bss` 前将 `a1` 保存到 `s0`，设置启动栈后调用 `kernel_main(fdt_blob)`。链接脚本导出 `__kernel_start` / `__kernel_end`，分配器据此排除整个内核镜像。
 
 ### FDT 解析范围
 
@@ -265,8 +265,8 @@ step; the current M-mode self-tests never install these tables.
 
 ### Integration constraints
 
-The module is intentionally additive. It does not change `start.S`, `trap.S`,
-`switch.S`, `linker.ld`, the page allocator, the Heap/Slab interfaces, or the
+The module is intentionally additive. It does not change `arch/riscv/mode_m/entry.S`, `arch/riscv/mode_m/trap.S`,
+`arch/riscv/mode_m/context_switch.S`, `linker.ld`, the page allocator, the Heap/Slab interfaces, or the
 scheduler. Boot executes the Sv39 self-test after physical page allocator
 initialization and before Heap/Slab initialization. The self-test creates and
 destroys a temporary address space and verifies that the page allocator's
@@ -503,7 +503,7 @@ addresses. Device discovery is still static for QEMU and is not yet parsed from 
 The generic `sv39.c` and `boot_vm.c` modules remain privilege-neutral: they
 allocate page tables, install PTEs, validate translations, and build a SATP
 value, but do not perform the hardware transition. The independent S-mode
-architecture layer owns the transition in `s_mode_vm.S`.
+architecture layer owns the transition in `arch/riscv/mode_s/vm_transition.S`.
 
 Before the transition, the S-mode boot path validates the SATP MODE/ASID/root,
 confirms SIE is clear and the current SATP is Bare, and software-checks the

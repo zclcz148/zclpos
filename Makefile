@@ -41,22 +41,22 @@ all: $(TARGET)
 $(BUILD):
 	mkdir -p $@
 
-$(BUILD)/start.o: start.S | $(BUILD)
+$(BUILD)/start.o: arch/riscv/mode_m/entry.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/trap.o: trap.S | $(BUILD)
+$(BUILD)/trap.o: arch/riscv/mode_m/trap.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/switch.o: switch.S | $(BUILD)
+$(BUILD)/switch.o: arch/riscv/mode_m/context_switch.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/register_test.o: register_test.S | $(BUILD)
+$(BUILD)/register_test.o: tests/asm/register_context.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/interrupt_test.o: interrupt_test.S | $(BUILD)
+$(BUILD)/interrupt_test.o: tests/asm/timer_interrupt.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/exception_test.o: exception_test.S | $(BUILD)
+$(BUILD)/exception_test.o: tests/asm/exception_recovery.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 
@@ -296,7 +296,7 @@ test-s-timer-math-host:
 	build-host/s-timer-math-test
 
 # Assemble and link-smoke-test the S-mode trap entry without adding it to M-mode.
-$(BUILD)/strap.o: strap.S | $(BUILD)
+$(BUILD)/strap.o: arch/riscv/mode_s/trap.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 $(BUILD)/s_trap_link_stub.o: tests/s_trap_link_stub.c include/arch/trap.h | $(BUILD)
@@ -331,13 +331,13 @@ check-s-trap-link: $(BUILD)/strap.o $(BUILD)/s_trap_link_stub.o
 $(S_MODE_BUILD):
 	mkdir -p $@
 
-$(S_MODE_BUILD)/s_mode_start.o: s_mode_start.S | $(S_MODE_BUILD)
+$(S_MODE_BUILD)/s_mode_start.o: arch/riscv/mode_s/entry.S | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) -ffreestanding -fno-pie -fno-pic -c $< -o $@
 
-$(S_MODE_BUILD)/s_mode_trap.o: strap.S | $(S_MODE_BUILD)
+$(S_MODE_BUILD)/s_mode_trap.o: arch/riscv/mode_s/trap.S | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) -ffreestanding -fno-pie -fno-pic -c $< -o $@
 
-$(S_MODE_BUILD)/s_mode_vm.o: s_mode_vm.S | $(S_MODE_BUILD)
+$(S_MODE_BUILD)/s_mode_vm.o: arch/riscv/mode_s/vm_transition.S | $(S_MODE_BUILD)
 	$(S_MODE_CC) $(S_MODE_ARCH_FLAGS) -ffreestanding -fno-pie -fno-pic -c $< -o $@
 
 $(S_MODE_BUILD)/s_mode_boot.o: src/arch/riscv/s_mode_boot.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h include/boot_vm.h include/memory.h include/sv39.h include/vm_layout.h | $(S_MODE_BUILD)
