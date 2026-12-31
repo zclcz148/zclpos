@@ -29,7 +29,7 @@ bool arch_s_timer_read_time(uint64_t* value) {
 static void task_entry(void* argument) { (void)argument; }
 
 static ArchSTrapFrame make_yield_frame(uint64_t pc, uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = UINT64_C(3);
     frame.sepc = pc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
@@ -52,7 +52,7 @@ int main(void) {
         time_read_attempts != 0U)
         return 3;
 
-    ArchSTrapFrame frame = make_yield_frame(
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = make_yield_frame(
         0x1000U, (uintptr_t)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         time_read_attempts != 0U)

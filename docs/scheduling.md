@@ -10,7 +10,7 @@
 - **周期作业（job）：** 周期任务的一次执行实例，具有 release、absolute deadline 和 remaining budget。
 - **idle：** 没有可运行作业时运行的独立上下文；其执行时间不得记入下一次释放的任务预算。
 
-当前不支持通用阻塞/唤醒 API、信号量、互斥锁、优先级继承、任务迁移或 SMP。
+S-mode 已提供单 hart FIFO wait queue，可阻塞和唤醒普通任务。信号量、互斥锁、优先级继承、任务迁移和 SMP 尚待实现。
 
 ## 2. EDF policy core
 
@@ -63,6 +63,7 @@ S-mode 调度器位于 `src/arch/riscv/s_task.c`，使用 `ArchSTrapFrame` / `Ar
 
 - `CREATED`：已初始化，尚未加入调度器；
 - `READY` / `RUNNING`：可运行或当前运行；
+- `BLOCKED`：任务主动等待事件，保存在一个 FIFO wait queue 中；
 - `WAITING`：周期作业已完成或预算耗尽，等待后续释放/策略处理；
 - `IDLE_READY` / `IDLE_RUNNING`：idle 状态；
 - `DEAD`：永久退出，保存上下文不再有效。
@@ -77,7 +78,20 @@ S-mode 调度器位于 `src/arch/riscv/s_task.c`，使用 `ArchSTrapFrame` / `Ar
 6. dispatch 前检查任务栈边界、对齐和 task-owned frame；不能保存 per-hart trap stack 上的临时 TrapFrame 作为任务上下文。
 7. 无普通任务可运行时选择独立 idle task；idle 使用 `wfi` 等待 timer，不消耗下一周期任务的预算。
 
-S-mode yield、exit 和 job-complete 使用委托到 S-mode 的 EBREAK 服务。S-mode ECALL（cause 9）保留给 OpenSBI SBI 调用，不作为内核私有 syscall 通道。具体寄存器和 magic 约定见 [ABI 约定](abi.md)。
+### FIFO wait queue
+
+`ArchSWaitQueue` 由调用者持有，任务通过 TCB 内的 intrusive link 按 FIFO 顺序排队。队列初始化一次后即可复用；队列对象必须持续有效，直到所有等待任务都已唤醒或因 deadline miss 被移除。
+
+- `arch_s_task_block(queue)`：阻塞当前普通任务。实现通过 EBREAK 保存任务现场，并将恢复 PC 前进到调用后的指令。
+- `arch_s_wait_queue_wake_one(queue)`：唤醒队首的一个任务。
+- `arch_s_wait_queue_wake_all(queue)`：按 FIFO 顺序唤醒当前队列中的任务。
+- `arch_s_wait_queue_waiter_count(queue)`：读取当前等待数量。
+
+等待条件的检查与 `arch_s_task_block()` 必须处于同一个关中断临界区内，避免条件刚变为真时发生丢失唤醒；阻塞返回后恢复此前的中断状态。唤醒操作只将任务转为 READY，不立即抢占当前任务；需要尽快调度时由调用者执行 `arch_s_task_yield()`。
+
+EDF 模式下，阻塞任务保留当前周期作业、绝对截止期和剩余预算，同时从可派发集合中移除，因此等待期间不消耗预算。唤醒后恢复派发资格，预算从阻塞前的剩余值继续计算；绝对截止期仍持续推进。若任务在等待期间错过截止期，deadline-miss 处理会将其从 wait queue 摘除并按现有 fail-stop 策略终止。
+
+S-mode yield、exit、job-complete 和 block 使用委托到 S-mode 的 EBREAK 服务。S-mode ECALL（cause 9）保留给 OpenSBI SBI 调用，不作为内核私有 syscall 通道。具体寄存器和 magic 约定见 [ABI 约定](abi.md)。
 
 ## 4. S-mode timer adapter
 
@@ -108,10 +122,10 @@ C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完�
 
 S-mode 已接入周期任务预约、作业完成、预算耗尽、周期释放和 deadline-miss 处理；定时器可根据下一个预算或释放事件设置绝对 SBI TIME deadline。启动工作负载使用三个隐式截止期任务，覆盖作业完成、等待、重新释放和退出流程。
 
-Host 测试统一通过 `make test-host` 运行，覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI 和 timer 算术。M-mode QEMU 回归由 `make test-qemu` 执行；独立 S-mode/OpenSBI 运行验证使用 `make test-s-mode`。统一 S-mode EDF 工作负载仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
+Host 测试统一通过 `make test-host` 运行，覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI、timer 算术，以及 FIFO wait queue 的阻塞、唤醒、EDF 预算暂停和 deadline-miss 清理。M-mode QEMU 回归由 `make test-qemu` 执行；独立 S-mode/OpenSBI 运行验证使用 `make test-s-mode`。FIFO wait queue 和统一 S-mode EDF 工作负载仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
 
 ## 7. 后续补齐
 
-当前实现以单 hart 和隐式截止期预约为基础。后续可逐步补齐 SMP 协议、通用任务创建与销毁、阻塞/唤醒和同步原语，并完善 constrained-deadline/sporadic task 的准入分析。
+当前实现以单 hart 和隐式截止期预约为基础。后续可基于 wait queue 增加信号量、互斥锁、超时等待和任务取消，并完善任务创建与销毁、SMP 协议及 constrained-deadline/sporadic task 的准入分析。
 
 实时测量还需进一步明确 Trap 与上下文切换开销的归属。QEMU 结果用于功能回归，不作为硬实时认证依据。

@@ -43,7 +43,7 @@ uint64_t arch_s_timer_ticks(void) { return mock_ticks; }
 static void task_entry(void* argument) { (void)argument; }
 
 static ArchSTrapFrame timer_frame(uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = UINT64_C(0x2000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
@@ -52,7 +52,7 @@ static ArchSTrapFrame timer_frame(uintptr_t sp) {
 }
 
 static ArchSTrapFrame complete_frame(uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = UINT64_C(3);
     frame.sepc = UINT64_C(0x3000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
@@ -88,7 +88,7 @@ int main(void) {
         task_a.state != ARCH_S_TASK_RUNNING || mock_deadline != UINT64_C(1200))
         return 3;
 
-    ArchSTrapFrame frame = complete_frame((uintptr_t)(stack_a + 512U));
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = complete_frame((uintptr_t)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_WAITING || !task_a.context.valid)
         return 4;

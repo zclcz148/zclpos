@@ -47,7 +47,7 @@ bool arch_s_timer_read_time(uint64_t* value) {
 static void task_entry(void* argument) { (void)argument; }
 
 static ArchSTrapFrame make_timer_frame(uint64_t pc, uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = pc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
@@ -74,7 +74,7 @@ int main(void) {
 
     size_t current = 0U;
     for (uint64_t tick = 0U; tick < STRESS_TIMER_INTERRUPTS; ++tick) {
-        ArchSTrapFrame frame = make_timer_frame(
+        _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = make_timer_frame(
             UINT64_C(0x1000) + tick * UINT64_C(4),
             (uintptr_t)(task_stacks[current] + 512U));
         const size_t next = (current + 1U) % STRESS_TASK_COUNT;

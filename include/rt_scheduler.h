@@ -17,6 +17,8 @@ typedef enum {
 typedef struct {
     bool used;
     bool job_active;
+    /* A blocked task keeps its job and deadline, but is not dispatchable. */
+    bool runnable;
     uint64_t period;
     uint64_t budget;
     uint64_t relative_deadline;
@@ -52,6 +54,9 @@ void rt_scheduler_account(RtScheduler* scheduler, size_t current_task,
                          uint64_t now);
 RtSchedulerResult rt_scheduler_complete(RtScheduler* scheduler,
                                         size_t task_id, uint64_t now);
+/* Temporarily exclude an admitted, active job from EDF selection. */
+RtSchedulerResult rt_scheduler_set_runnable(RtScheduler* scheduler,
+                                            size_t task_id, bool runnable);
 /* Returns a bit mask of task IDs whose jobs missed their deadline. */
 uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now);
 /* task_count is the idle-task sentinel. */

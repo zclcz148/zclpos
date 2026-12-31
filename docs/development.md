@@ -31,7 +31,7 @@ make test
 
 ## 3. 测试覆盖
 
-Host 测试覆盖 FDT 与固件保留区、物理页分配、OOM 回滚、Heap/Slab、Sv39、Boot VM、PA/VA 契约、HAL/SBI stub、EDF 调度策略、S-mode Trap ABI、任务生命周期和定时器边界。
+Host 测试覆盖 FDT 与固件保留区、物理页分配、OOM 回滚、Heap/Slab、Sv39、Boot VM、PA/VA 契约、HAL/SBI stub、EDF 调度策略、S-mode Trap ABI、任务生命周期、FIFO wait queue、EDF 阻塞/唤醒和定时器边界。
 
 M-mode QEMU 回归覆盖启动、Trap、上下文切换、系统调用、定时器抢占、内存子系统、EDF 周期任务和栈/异常边界。扩展压力测试单独运行，避免把高频压力负载放进每次常规回归。
 
@@ -47,10 +47,11 @@ make test-s-mode
 
 目前已经验证 OpenSBI handoff、固件 `/reserved-memory`、S-mode 内存初始化、Boot VM、Sv39 SATP 激活、高半区跳转、栈与 Trap CSR 重定位、direct map、SBI console、Trap 和定时器抢占。
 
-接下来需要完成两项运行验收：
+接下来需要完成三项运行验收：
 
 - **Identity mapping 清理：** Host GCC/Clang 和 Clang RV64 编译链接检查已通过，仍需 GNU RISC-V GCC/QEMU 运行验证。
 - **统一 S-mode EDF：** 共享调度核心、S-mode 任务周期生命周期和事件驱动 SBI TIME 已集成并有 Host 覆盖，仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 工作负载验收。
+- **FIFO wait queue：** 阻塞、唤醒和 EDF deadline-miss 清理已有 Host 覆盖，仍需在 QEMU/OpenSBI 下验证任务切换与等待恢复。
 
 ## 5. 汇编与 ABI 检查
 

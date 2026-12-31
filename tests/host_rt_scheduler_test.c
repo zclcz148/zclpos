@@ -46,6 +46,17 @@ static void test_edf_accounting_and_completion(void) {
     assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) ==
            RT_SCHEDULER_EBUSY);
     assert(rt_scheduler_pick(&scheduler, 0, false) == 1);
+    assert(rt_scheduler_set_runnable(&scheduler, 1, false) ==
+           RT_SCHEDULER_OK);
+    assert(!scheduler.tasks[1].runnable);
+    assert(rt_scheduler_pick(&scheduler, 0, false) == 0);
+    assert(rt_scheduler_set_runnable(&scheduler, 0, false) ==
+           RT_SCHEDULER_OK);
+    assert(rt_scheduler_pick(&scheduler, 0, false) == scheduler.task_count);
+    assert(rt_scheduler_set_runnable(&scheduler, 0, true) ==
+           RT_SCHEDULER_OK);
+    assert(rt_scheduler_set_runnable(&scheduler, 1, true) ==
+           RT_SCHEDULER_OK);
     assert(rt_scheduler_pick(&scheduler, 1, false) == 1);
     assert(rt_scheduler_pick(&scheduler, 1, true) == 0);
 

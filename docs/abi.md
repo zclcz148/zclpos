@@ -167,12 +167,17 @@ callee-saved 执行流 ABI，不是 `ArchSTrapTaskContext` 的替代品。
 会检测到该哨兵并进入 fatal `wfi` 循环。handler 不得重新开启 SIE。当前增加了独立的单 hart 协作式 round-robin 调度器，定义在
 `include/arch/s_task.h` 与 `src/arch/riscv/s_task.c`。`ArchSTask` 按值嵌入
 `ArchSTrapTaskContext`，任务栈由调用者提供并在任务结束前保持有效；任务列表在
-启动前配置，配置期间必须保持 SIE 关闭。普通任务通过 OpenSBI 默认委托的断点异常（`EBREAK`）主动 yield/exit：`a6`
-携带服务号（0=yield，1=exit），`a7` 携带 `ARCH_S_TASK_TRAP_MAGIC`。陷入指令
-显式使用 32-bit EBREAK（关闭 RVC 压缩），因此恢复 PC 固定前进 4 字节。S-mode
+启动前配置，配置期间必须保持 SIE 关闭。普通任务通过 OpenSBI 默认委托的断点异常（`EBREAK`）请求 yield、exit、job-complete
+或 block：`a6` 携带服务号（0=yield，1=exit，2=job-complete，3=block），`a7`
+携带 `ARCH_S_TASK_TRAP_MAGIC`。block 服务通过 `a0` 传入调用者持有的
+`ArchSWaitQueue*`。Trap handler 保存任务现场并将恢复 PC 前进 4 字节，任务被唤醒后
+从 `arch_s_task_block()` 返回。陷入指令显式使用 32-bit EBREAK（关闭 RVC 压缩），
+因此恢复 PC 固定前进 4 字节。wait queue 的唤醒操作只将任务加入 READY 集合，不强制
+立即抢占当前任务。S-mode
 ECALL cause 9 保留给 M-mode SBI 服务，不用于内核内部调度。调度器只在没有普通
-READY 任务时选择可选 idle task；如果未配置 idle task 且所有普通任务退出，当前实现
-返回 NULL 并进入 Trap fail-stop。单 hart SBI TIME 定时器启用后，`scause` interrupt code 5（STIP）
+READY 任务时选择可选 idle task；普通任务 block 后也不参与派发。如果未配置 idle task
+且没有普通 READY 任务（例如所有普通任务退出或均处于阻塞状态），当前实现返回 NULL
+并进入 Trap fail-stop。单 hart SBI TIME 定时器启用后，`scause` interrupt code 5（STIP）
 会触发 round-robin 抢占：保存当前任务的完整现场（异步中断不修改 `sepc`），
 选择下一个 READY 任务，并按上一绝对 deadline 推进固定 interval；若处理器延迟导致周期已过，则跳过过期周期并将 deadline 推进到未来，避免重设一个已过期的 deadline。
 当 idle 成为当前任务时，定时器被设置为 `UINT64_MAX` 并屏蔽 `sie.STIE`。保存 Trap frame 前检查任务 SP 的 16 字节对齐和任务栈边界。当前仍不支持

@@ -33,7 +33,7 @@ static void idle_entry(void* argument) { (void)argument; }
 
 static ArchSTrapFrame make_frame(uint64_t cause, uint64_t pc,
                                  uintptr_t stack_pointer) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = cause;
     frame.sepc = pc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
@@ -56,7 +56,7 @@ int main(void) {
     if (arch_s_scheduler_first_frame() != &task.context.frame) return 2;
 
     /* A corrupted/out-of-range SP is rejected before the task frame is saved. */
-    ArchSTrapFrame frame = make_frame(
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = make_frame(
         ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5), 0x0f00U,
         (uintptr_t)stack_task + sizeof(stack_task) + 16U);
     if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||

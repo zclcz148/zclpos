@@ -10,11 +10,14 @@
 
 typedef void (*ArchSTaskEntry)(void* argument);
 
+typedef struct ArchSWaitQueue ArchSWaitQueue;
+
 typedef enum {
     ARCH_S_TASK_UNUSED = 0,
     ARCH_S_TASK_CREATED,
     ARCH_S_TASK_READY,
     ARCH_S_TASK_RUNNING,
+    ARCH_S_TASK_BLOCKED,
     ARCH_S_TASK_WAITING,
     ARCH_S_TASK_IDLE_READY,
     ARCH_S_TASK_IDLE_RUNNING,
@@ -41,7 +44,18 @@ typedef struct ArchSTask {
     uint64_t run_start_time;
     bool run_time_valid;
     size_t scheduler_id;
+    /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
+    ArchSWaitQueue* wait_queue;
+    struct ArchSTask* wait_next;
 } ArchSTask;
+
+/* Caller-owned queue; its storage must outlive every blocked waiter. */
+struct ArchSWaitQueue {
+    ArchSTask* head;
+    ArchSTask* tail;
+    size_t waiter_count;
+    uint64_t magic;
+};
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
                "S-mode task context must be embedded at offset zero");
@@ -52,6 +66,7 @@ _Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
 #define ARCH_S_TASK_SYSCALL_YIELD UINT64_C(0) /* a6 */
 #define ARCH_S_TASK_SYSCALL_EXIT  UINT64_C(1) /* a6 */
 #define ARCH_S_TASK_SYSCALL_JOB_COMPLETE UINT64_C(2) /* a6 */
+#define ARCH_S_TASK_SYSCALL_BLOCK UINT64_C(3) /* a6 */
 
 /* Initialize caller-owned task storage with a supplied stack and entry. */
 bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
@@ -74,6 +89,25 @@ bool arch_s_scheduler_get_reservation(const ArchSTask* task,
 uint64_t arch_s_scheduler_edf_utilization_permille(void);
 /* Complete the current periodic job without destroying its saved context. */
 void arch_s_task_job_complete(void);
+
+/*
+ * Initialize a caller-owned FIFO wait queue once before publishing it.
+ * A queue must not be reinitialized while it has waiters and must remain
+ * alive until its waiter_count returns to zero.
+ */
+bool arch_s_wait_queue_init(ArchSWaitQueue* queue);
+size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue);
+
+/*
+ * Block the current ordinary task and resume here after a wake operation.
+ * The call is implemented by a delegated EBREAK service. Do not block idle.
+ * Protect the condition check and this call with arch_irq_save/restore to
+ * avoid a lost wakeup; restore the saved interrupt state after this returns.
+ * Wake-one/all make tasks READY; call arch_s_task_yield() to reschedule early.
+ */
+void arch_s_task_block(ArchSWaitQueue* queue);
+size_t arch_s_wait_queue_wake_one(ArchSWaitQueue* queue);
+size_t arch_s_wait_queue_wake_all(ArchSWaitQueue* queue);
 
 /* Add a CREATED task before scheduler start; duplicate insertion is rejected. */
 bool arch_s_scheduler_add_task(ArchSTask* task);

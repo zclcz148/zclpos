@@ -48,7 +48,7 @@ static void task_entry_b(void* argument) { (void)argument; }
 static void task_entry_idle(void* argument) { (void)argument; }
 
 static ArchSTrapFrame make_timer_interrupt(uint64_t sepc, uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = sepc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
@@ -58,7 +58,7 @@ static ArchSTrapFrame make_timer_interrupt(uint64_t sepc, uintptr_t sp) {
 
 static ArchSTrapFrame make_breakpoint(uint64_t service, uint64_t sepc,
                                       uintptr_t sp) {
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = UINT64_C(3); /* delegated breakpoint */
     frame.sepc = sepc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;

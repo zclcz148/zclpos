@@ -55,7 +55,7 @@ int main(void) {
         mock_deadline != UINT64_C(2000))
         return 2;
 
-    ArchSTrapFrame frame = {0};
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = UINT64_C(0x4000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;

@@ -34,7 +34,7 @@ LDFLAGS := -nostdlib -nostartfiles -nodefaultlibs -no-pie \
 .PHONY: all run test test-special test-stress test-rt test-memory \
         test-memory-host test-heap-host test-rt-scheduler-host test-sv39-host test-vm-layout-host \
         check-s-trap-handler check-s-trap-handler-link \
-        test-boot-vm-host test-hal-host test-s-trap-abi-host test-s-trap-dispatch-host test-s-task-scheduler-host test-s-task-single-host test-s-task-cooperative-host test-s-scheduler-stress-host test-s-task-edf-host test-s-task-edf-deadline-host test-s-task-edf-idle-account-host test-s-timer-math-host check-s-trap-asm \
+        test-boot-vm-host test-hal-host test-s-trap-abi-host test-s-trap-dispatch-host test-s-task-scheduler-host test-s-task-single-host test-s-task-cooperative-host test-s-scheduler-stress-host test-s-task-edf-host test-s-task-edf-deadline-host test-s-task-edf-idle-account-host test-s-task-wait-queue-host test-s-timer-math-host check-s-trap-asm \
         check-s-trap-link check-s-mode-image run-s-mode debug disasm clean check-tools
 all: $(TARGET)
 
@@ -215,7 +215,8 @@ test-s-trap-dispatch-host:
 test-s-task-scheduler-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_scheduler_test.c \
 	  -o build-host/s-task-scheduler-test
 	build-host/s-task-scheduler-test
@@ -223,7 +224,8 @@ test-s-task-scheduler-host:
 test-s-task-single-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_single_test.c \
 	  -o build-host/s-task-single-test
 	build-host/s-task-single-test
@@ -231,7 +233,8 @@ test-s-task-single-host:
 test-s-task-cooperative-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_cooperative_test.c \
 	  -o build-host/s-task-cooperative-test
 	build-host/s-task-cooperative-test
@@ -239,7 +242,8 @@ test-s-task-cooperative-host:
 test-s-scheduler-stress-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_scheduler_stress_test.c \
 	  -o build-host/s-scheduler-stress-test
 	build-host/s-scheduler-stress-test
@@ -247,7 +251,8 @@ test-s-scheduler-stress-host:
 test-s-task-edf-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_test.c \
 	  -o build-host/s-task-edf-test
 	build-host/s-task-edf-test
@@ -255,7 +260,8 @@ test-s-task-edf-host:
 test-s-task-edf-deadline-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_deadline_test.c \
 	  -o build-host/s-task-edf-deadline-test
 	build-host/s-task-edf-deadline-test
@@ -263,10 +269,24 @@ test-s-task-edf-deadline-host:
 test-s-task-edf-idle-account-host:
 	mkdir -p build-host
 	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
-	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/strap.c \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c \
 	  src/arch/riscv/s_task.c src/rt_scheduler.c tests/host_s_task_edf_idle_account_test.c \
 	  -o build-host/s-task-edf-idle-account-test
 	build-host/s-task-edf-idle-account-test
+
+test-s-task-wait-queue-host:
+	mkdir -p build-host
+	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c src/arch/riscv/s_task.c src/rt_scheduler.c \
+	  tests/host_s_task_wait_queue_test.c -o build-host/s-task-wait-queue-test
+	$(HOST_CC) -std=gnu23 -O2 -falign-functions=2 -Wall -Wextra -Wconversion -Wshadow \
+	  -Wstrict-prototypes -Werror -Iinclude src/arch/riscv/irq.c \
+	  src/arch/riscv/strap.c src/arch/riscv/s_task.c src/rt_scheduler.c \
+	  tests/host_s_task_edf_wait_queue_test.c -o build-host/s-task-edf-wait-queue-test
+	build-host/s-task-wait-queue-test
+	build-host/s-task-edf-wait-queue-test
 
 test-s-timer-math-host:
 	mkdir -p build-host

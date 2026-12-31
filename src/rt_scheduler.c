@@ -72,6 +72,7 @@ RtSchedulerResult rt_scheduler_reserve(RtScheduler* scheduler, size_t task_id,
     scheduler->tasks[task_id] = (RtReservation){
         .used = true,
         .job_active = true,
+        .runnable = true,
         .period = period,
         .budget = budget,
         .relative_deadline = relative_deadline,
@@ -139,6 +140,18 @@ RtSchedulerResult rt_scheduler_complete(RtScheduler* scheduler,
     return RT_SCHEDULER_OK;
 }
 
+RtSchedulerResult rt_scheduler_set_runnable(RtScheduler* scheduler,
+                                            size_t task_id, bool runnable) {
+    if (scheduler == NULL || !scheduler->initialized || !scheduler->active ||
+        task_id >= scheduler->task_count)
+        return RT_SCHEDULER_EINVAL;
+    RtReservation* reservation = &scheduler->tasks[task_id];
+    if (!reservation->used || !reservation->job_active)
+        return RT_SCHEDULER_EINVAL;
+    reservation->runnable = runnable;
+    return RT_SCHEDULER_OK;
+}
+
 uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now) {
     if (scheduler == NULL || !scheduler->initialized || !scheduler->active)
         return 0;
@@ -156,6 +169,7 @@ uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now) {
             /* An unfinished job at its next release is a deadline miss. */
             ++reservation->deadline_misses;
             reservation->job_active = false;
+            reservation->runnable = false;
             reservation->used = false;
             missed |= UINT64_C(1) << i;
             continue;
@@ -168,6 +182,7 @@ uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now) {
             latest_release + reservation->relative_deadline;
         reservation->remaining_budget = reservation->budget;
         reservation->job_active = true;
+        reservation->runnable = true;
         reservation->released_jobs += periods;
     }
     return missed;
@@ -183,7 +198,7 @@ size_t rt_scheduler_pick(const RtScheduler* scheduler, size_t current_task,
     for (size_t i = 0; i < scheduler->task_count; ++i) {
         const RtReservation* reservation = &scheduler->tasks[i];
         if (!reservation->used || !reservation->job_active ||
-            reservation->remaining_budget == 0 ||
+            !reservation->runnable || reservation->remaining_budget == 0 ||
             (voluntary_yield && i == current_task))
             continue;
         /* Equal deadlines retain task-ID order, making ties deterministic. */
@@ -197,7 +212,7 @@ size_t rt_scheduler_pick(const RtScheduler* scheduler, size_t current_task,
     /* Yield only changes ordering when another eligible job exists. */
     if (best == scheduler->task_count && current_task < scheduler->task_count) {
         const RtReservation* current = &scheduler->tasks[current_task];
-        if (current->used && current->job_active &&
+        if (current->used && current->job_active && current->runnable &&
             current->remaining_budget != 0)
             best = current_task;
     }

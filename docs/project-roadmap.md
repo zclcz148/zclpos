@@ -18,13 +18,14 @@ zclpos 面向 RV64 RISC-V，目标是构建一个结构清楚、行为可预测�
 
 - 完成 S-mode identity mapping 清理的 GNU RISC-V GCC/QEMU 运行验证。
 - 完成统一 S-mode EDF 工作负载的 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
+- 为 S-mode FIFO wait queue 增加实际 QEMU/OpenSBI 工作负载验收。
 - 根据 S-mode 验收结果，整理 M-mode 与 S-mode 的公共内核路径。
 
 ## 后续路线
 
 1. 完成 identity mapping 清理和统一 S-mode EDF 的运行验收。
 2. 梳理 M-mode 与 S-mode 的启动、Trap、定时器和平台服务边界，逐步减少重复实现。
-3. 补齐任务阻塞与唤醒、同步原语、资源管理和实时调度分析。
+3. 基于 wait queue 增加信号量、互斥锁、超时等待和资源管理，并完善实时调度分析。
 4. 在基础内核稳定后，再推进 U-mode、进程地址空间、缺页处理、SMP、外部中断和设备驱动框架。
 5. 进一步探索专用 packet buffer、bounded queue、DMA-safe buffer ownership 和 zero-copy 网络路径。
 
