@@ -176,8 +176,8 @@ READY 任务时选择可选 idle task；如果未配置 idle task 且所有普�
 会触发 round-robin 抢占：保存当前任务的完整现场（异步中断不修改 `sepc`），
 选择下一个 READY 任务，并按上一绝对 deadline 推进固定 interval；若处理器延迟导致周期已过，则跳过过期周期并将 deadline 推进到未来，避免重设一个已过期的 deadline。
 当 idle 成为当前任务时，定时器被设置为 `UINT64_MAX` 并屏蔽 `sie.STIE`。保存 Trap frame 前检查任务 SP 的 16 字节对齐和任务栈边界。当前仍不支持
-外部中断确认、动态创建、锁、SMP 或用户态隔离。该路径已由用户在 GNU
-RISC-V GCC + QEMU/OpenSBI v1.8 上实测通过。调度诊断为 TCB 增加饱和计数的
+外部中断确认、动态创建、锁、SMP 或用户态隔离。该路径已通过 GNU
+RISC-V GCC + QEMU/OpenSBI v1.8 运行验证。调度诊断为 TCB 增加饱和计数的
 `dispatch_count`、`runtime_ticks` 和 `max_run_ticks`；调度器另记录不同任务之间的
 `context_switch_count`，以及 C 层 scheduler decision 的最大/累计 tick 和样本数。
 Timer backend 记录最大/累计 deadline lateness 与最大 observed inter-arrival deviation。

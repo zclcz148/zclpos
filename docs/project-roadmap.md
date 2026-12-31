@@ -1,50 +1,37 @@
-# zclpos — 项目目标与路线图
+# 项目目标与路线图
 
 ## 项目目标
 
-构建一个小型、可审计、行为可预测的 RV64 RISC-V 内核执行底座，逐步用于低延迟网络数据面实验。重点是显式调度策略、清晰的内存所有权、可界定的分配路径和可复现的延迟测量，而不是复刻通用桌面操作系统。
+zclpos 面向 RV64 RISC-V，目标是构建一个结构清楚、行为可预测的小型内核，为实时任务和低延迟网络数据面实验提供基础。项目主要使用 GNU C23，以 Host 测试和 QEMU `virt` 作为日常开发与验证环境。
 
-主要开发语言为 GNU C23。当前唯一执行与回归平台是 QEMU `virt`，并使用 Host 测试验证可独立测试的算法与状态机。
+## 当前进展
 
-## 当前状态
+### 已完成的基础能力
 
-### 已实现并有回归覆盖
+- M-mode 内核启动、Trap、上下文切换、系统调用、定时器抢占和同步异常处理。
+- 单 hart EDF 周期任务预约原型，支持准入检查、预算核算、作业完成、周期释放和 idle 调度。
+- FDT 内存信息解析、物理页分配器、Heap、Slab，以及 Sv39 页表和 Boot VM 映射管理。
+- 独立 S-mode 映像已完成 OpenSBI 交接、Trap 处理、任务切换、SBI TIME/STIP 抢占、固件保留区处理和 Sv39 高半区启动验证。
+- 共享 EDF 调度核心已接入 S-mode 任务生命周期和事件驱动 SBI TIME 定时器，并有 Host 测试覆盖。
 
-- M-mode 启动、Trap/context switch、系统调用、定时器抢占和同步异常恢复。
-- 固定任务集的隐式截止期 EDF 周期预约原型，包括 admission、预算核算、作业完成、周期释放、idle 和 deadline-miss fail-stop。
-- FDT RAM 与静态保留区发现、页位图物理分配器、Heap、Slab。
-- Sv39 页表管理、地址布局、Boot VM 映射、PA/VA 转换契约和页表回收。
-- 独立 S-mode payload：OpenSBI handoff、S-mode Trap ABI、任务上下文、协作调度、SBI TIME/STIP 抢占和 timer hardening。
-- S-mode 固件 `/reserved-memory` 检查、内存子系统集成、Boot VM 构建。
-- S-mode Sv39 SATP 激活、高半区跳转、栈与 Trap CSR 重定位、direct-map 激活；GNU RISC-V GCC/QEMU/OpenSBI v1.8 runtime 已验收。
-- 共享、特权级无关的单 hart EDF policy core，以及 S-mode EDF 任务生命周期和 event-driven SBI TIME 集成；Host 覆盖已建立。
+### 正在推进
 
-### 尚待验收或实现
+- 完成 S-mode identity mapping 清理的 GNU RISC-V GCC/QEMU 运行验证。
+- 完成统一 S-mode EDF 工作负载的 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
+- 根据 S-mode 验收结果，整理 M-mode 与 S-mode 的公共内核路径。
 
-- S-mode identity-map retirement 已实现；Host GCC/Clang 和 Clang RV64 编译链接检查通过，GNU RISC-V GCC/QEMU runtime 验收待完成。
-- 统一 S-mode EDF workload 已集成，但完整 GNU RISC-V GCC/QEMU/OpenSBI runtime 验收待完成。
-- 完整内核从 M-mode 默认路径迁移为 S-mode 尚未完成；当前两条运行路径仍独立。
-- U-mode、进程地址空间、缺页处理、SMP、IPI/remote TLB shootdown、外部设备中断和设备驱动框架尚未实现。
-- 专用 packet-buffer pool、IPC/同步原语和网络数据面尚未实现。
+## 后续路线
 
-### 明确的开发边界
-
-当前工作仅包括 Host、交叉编译和 QEMU `virt` 环境。实体开发板移植、硬件 bring-up、板级设备驱动和 SoC 特有页属性不属于当前任务。只有用户明确确认实体板状态正常并要求恢复硬件工作，才重新纳入范围。
-
-## 路线图
-
-1. **稳定 M-mode 内核基线：** 保持默认 `make test`、`test-memory`、`test-rt`、`test-stress` 和 `test-special` 回归通过。
-2. **完成 S-mode Sv39 地址空间收敛：** 使用 GNU RISC-V GCC/QEMU 验收 identity-map retirement；确认高半区、direct map、Trap、SBI 和 timer 在撤销低地址别名后仍正常。
-3. **完成统一 S-mode EDF 运行时：** 验收 admission、EDF dispatch、budget exhaustion、job completion、periodic release、deadline miss、idle 和 event-driven timer。
-4. **评估 M/S runtime 收敛：** 在 S-mode 通过完整验收前，保留 M-mode 作为默认回归基线；之后再决定是否迁移完整内核服务。
-5. **完善内核服务基础：** 任务生命周期、阻塞/唤醒、同步原语、资源配额和更严格的实时可调度性分析。
-6. **网络数据面方向：** packet pool、bounded queue、DMA-safe ownership、zero-copy buffer path 和协议/网关实验。
-7. **多核加固：** 在引入 SMP 前设计 per-hart 状态、锁、IPI、remote TLB shootdown 和 allocator/scheduler 并发协议。
+1. 完成 identity mapping 清理和统一 S-mode EDF 的运行验收。
+2. 梳理 M-mode 与 S-mode 的启动、Trap、定时器和平台服务边界，逐步减少重复实现。
+3. 补齐任务阻塞与唤醒、同步原语、资源管理和实时调度分析。
+4. 在基础内核稳定后，再推进 U-mode、进程地址空间、缺页处理、SMP、外部中断和设备驱动框架。
+5. 进一步探索专用 packet buffer、bounded queue、DMA-safe buffer ownership 和 zero-copy 网络路径。
 
 ## 设计原则
 
-- 先建立可重复的 Host 与 QEMU 验收，再扩大功能范围。
-- M-mode 与 S-mode 的架构差异放在 Trap、CSR、timer、SBI 和启动边界，不复制调度/内存算法。
-- 分配器与页表 API 明确区分 PA 所有权和 VA 访问。
-- 单 hart 假设必须显式记录；不把关中断误当作 SMP 锁。
-- QEMU tick 和 scheduler C decision duration 不是硬件 WCET 或完整上下文切换延迟。
+- 优先保持实现简单，按需引入抽象。
+- M-mode 与 S-mode 共用调度和内存算法，特权级差异集中在启动、Trap、CSR、定时器和 SBI 适配层。
+- 物理地址所有权与虚拟地址访问保持明确区分。
+- 单 hart 约束和计时范围在设计、测试与测量结果中明确记录。
+- Host 测试、交叉编译、QEMU 运行验证分别记录，不互相替代。

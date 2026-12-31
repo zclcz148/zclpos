@@ -48,8 +48,8 @@ RISC-V 启动约定中，`a0` 是启动 hart ID，`a1` 是 FDT 指针。`start.S
 
 ### 本地测试命令
 
-- `make test-memory-host`：使用合成 FDT 在主机上验证 FDT 解析、RAM/reserved ranges、分配/释放和双重释放拒绝；不需要 QEMU。
-- `make test-memory`：独立交叉构建并在 QEMU `virt` 上执行启动自检，然后继续原有 A/B 与 EDF 演示。
+- `make test-host`：使用合成 FDT 在主机上验证 FDT 解析、RAM/reserved ranges、分配/释放和双重释放拒绝；不需要 QEMU。
+- `make test-qemu`：独立交叉构建并在 QEMU `virt` 上执行启动自检，然后继续原有 A/B 与 EDF 演示。
 
 QEMU 串口验收至少应看到 `MEMORY fdt=PASS`、`MEMORY page-allocator=PASS` 和后续的 `SELFTEST RESULT: PASS`。`MEMORY fdt-or-ram-discovery=FAIL` 表示启动参数或 FDT 布局不符合当前解析器支持范围，必须停止启动，不能退回固定 RAM 地址猜测。
 
@@ -110,7 +110,7 @@ not be called from an interrupt handler.
 
 ### Tests
 
-`make test-memory-host` (also `make test-heap-host`) runs the synthetic FDT and
+`make test-host` runs the synthetic FDT and
 physical allocator suite plus dedicated heap checks:
 
 - 5,000 deterministic pseudo-random allocate/free operations across 128 slots,
@@ -126,9 +126,8 @@ counts, page counts, free bytes, and allocated-byte accounting are unchanged.
 
 `heap_selftest()` runs a smaller deterministic subset during every QEMU kernel
 boot, before task scheduling starts. It verifies metadata invariants after the
-major allocation/free phases. `make test-memory` and `make test-rt` therefore
-exercise these checks on the target kernel when run on the project's
-RISC-V GNU GCC/QEMU toolchain.
+major allocation/free phases. `make test-qemu` exercises these checks on the
+target kernel with the project RISC-V GNU GCC/QEMU toolchain.
 
 The host test suite is executable with native GNU C23 and was also exercised
 under AddressSanitizer and UndefinedBehaviorSanitizer. RV64 object compilation
@@ -187,9 +186,9 @@ continues to cover mixed-size churn, `kcalloc`, invalid and duplicate frees,
 large allocations, and OOM rollback. Host output includes `HOST SLAB TEST` and
 checks that all test slab pages have been reclaimed before exit.
 
-Run `make test-memory-host` for native Host validation. On the target toolchain,
-run `make test-memory`, `make test-rt`, and `make test-stress` to cover boot-time
-Slab validation and regressions in memory, EDF scheduling, and timer preemption.
+Run `make test-host` for native Host validation. Run `make test-qemu` to cover
+boot-time Slab validation and the M-mode memory, EDF scheduling, and timer paths.
+`make test-stress` adds the high-frequency preemption workload.
 
 
 
@@ -278,7 +277,7 @@ are tested, but the existing M-mode kernel is not running under Sv39.
 
 ### Tests
 
-`make test-sv39-host` runs the combined Host memory suite, including:
+`make test-host` runs the combined Host memory suite, including:
 
 - canonical low- and high-half virtual addresses;
 - 4 KiB, 2 MiB, and 1 GiB leaf mappings and address offsets;
@@ -286,9 +285,9 @@ are tested, but the existing M-mode kernel is not running under Sv39.
 - unmap, empty-table reclamation, SATP value construction, and invariants;
 - partial page-table allocation failure with rollback and free-page accounting.
 
-`make test-memory` runs the same deterministic Sv39 self-test at QEMU boot.
-The existing `make test-rt` and `make test-stress` targets remain regression
-tests for the unchanged EDF, trap, and timer-preemption paths.
+`make test-qemu` runs the same deterministic Sv39 self-test at QEMU boot.
+The grouped `make test-qemu` suite also exercises the EDF, Trap, and
+timer-preemption paths. `make test-stress` runs the extended preemption workload.
 
 
 
@@ -334,7 +333,7 @@ boot code continues to clear exactly `[__bss_start, __bss_end)`.
 
 ### Validation
 
-`make test-vm-layout-host` checks Sv39 canonical-address sign extension,
+`make test-host` checks Sv39 canonical-address sign extension,
 page alignment, ordered/non-overlapping reservations, and expected 1-GiB
 window sizes. The RISC-V link itself checks all exported section boundaries
 with linker `ASSERT`s. The boot mapper and RAM-bank enumeration are exercised by the map builder.
@@ -458,12 +457,12 @@ restored after destroying the constructed address space.
 
 ### Tests
 
-- `make test-boot-vm-host` runs the combined Host memory suite, including
+- `make test-host` runs the combined Host memory suite, including
   identity/high-half/direct-map aliases, split-bank hole rejection, MMIO
   endpoints, SATP-value preparation, and page-table reclamation.
-- `make test-memory` adds the same mapping build and validation to QEMU boot.
-- `make test-rt` and `make test-stress` remain regression tests for the
-  scheduler, trap, and timer paths with the new page-table builder linked in.
+- `make test-qemu` adds the same mapping build and validation to QEMU boot.
+- `make test-qemu` covers the scheduler, Trap, and timer paths with the new
+  page-table builder linked in.
 
 A successful boot diagnostic reports `MEMORY boot-vm-mappings=PASS` and
 `satp=prepared-only (M-mode)`. This is proof of software page-table construction

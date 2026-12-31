@@ -102,28 +102,16 @@ STIP 进入 Trap 时 SIE 已关闭。调度器结算当前任务运行时间、�
 
 C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完整上下文切换成本。QEMU 时间单位也不是物理硬件 WCET；报告时必须注明 timebase 和测量边界。
 
-## 6. 测试覆盖
+## 6. 当前集成状态与测试
 
-主要 Host 测试：
+共享 EDF 核心位于 `src/rt_scheduler.c`，不依赖 CSR、SBI 或具体平台。M-mode 和 S-mode 分别通过自己的 Trap、时钟事件和上下文适配层使用这套策略。
 
-- `make test-rt-scheduler-host`：admission、重复/非法预约、隐式 deadline、EDF 顺序、预算核算、作业完成、budget exhaustion、idle、release catch-up、deadline miss、next-event 和算术边界。
-- `make test-s-task-edf-host`：S-mode 预约、EDF dispatch、job completion/context 保留、release wakeup。
-- `make test-s-task-edf-deadline-host`：deadline miss fail-stop、deadline 边界、context invalidation。
-- `make test-s-task-edf-idle-account-host`：idle accounting baseline 和 idle wakeup。
-- `make test-s-task-scheduler-host`、`test-s-task-single-host`、`test-s-task-cooperative-host`、`test-s-scheduler-stress-host`：基础生命周期、协作调度与压力计数。
-- `make test-s-timer-math-host`：deadline 算术、迟到处理和溢出边界。
+S-mode 已接入周期任务预约、作业完成、预算耗尽、周期释放和 deadline-miss 处理；定时器可根据下一个预算或释放事件设置绝对 SBI TIME deadline。启动工作负载使用三个隐式截止期任务，覆盖作业完成、等待、重新释放和退出流程。
 
-QEMU 回归：
+Host 测试统一通过 `make test-host` 运行，覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI 和 timer 算术。M-mode QEMU 回归由 `make test-qemu` 执行；独立 S-mode/OpenSBI 运行验证使用 `make test-s-mode`。统一 S-mode EDF 工作负载仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
 
-- `make test-rt`：M-mode EDF 演示与预算/释放路径。
-- `make run-s-mode`：独立 S-mode/OpenSBI 运行时；统一 S-mode EDF 的最终验收仍需按 [开发与验证](development.md) 的 acceptance checklist 完成。
+## 7. 后续补齐
 
-## 7. 明确限制与后续工作
+当前实现以单 hart 和隐式截止期预约为基础。后续可逐步补齐 SMP 协议、通用任务创建与销毁、阻塞/唤醒和同步原语，并完善 constrained-deadline/sporadic task 的准入分析。
 
-- 仅单 hart；无 SMP 锁、跨 hart admission、IPI 或 remote timer。
-- 仅隐式 deadline；constrained-deadline/sporadic task 需要 demand-bound 或等价精确准入分析。
-- 预约固定绑定 task；没有通用动态创建/销毁服务。
-- deadline miss 采用 fail-stop；没有自动恢复或透明重启。
-- 当前 accounting 边界不完整计入 trap/切换成本；后续需明确开销归属。
-- 没有通用阻塞态、同步原语、优先级继承或设备 I/O 等待模型。
-- 不将 QEMU 通过等同于硬实时认证。
+实时测量还需进一步明确 Trap 与上下文切换开销的归属。QEMU 结果用于功能回归，不作为硬实时认证依据。

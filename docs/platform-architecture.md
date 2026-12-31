@@ -54,15 +54,15 @@ full kernel and is not part of the default image.
   programming expired deadlines. Scheduler preemption requires an armed timer,
   and task SP values are checked for alignment and stack bounds before saving.
   Host tests cover late/overflow deadline arithmetic, a sole READY task, and
-  invalid stack pointers. The user ran the updated GNU RISC-V GCC payload on
-  QEMU/OpenSBI v1.8; Host, build, and runtime validation all passed.
+  invalid stack pointers. The updated GNU RISC-V GCC payload passed
+  Host, build, and QEMU/OpenSBI v1.8 runtime validation.
 - **Scheduler stress measurement:** timer delivery records maximum and total
   deadline lateness plus maximum observed inter-arrival deviation. Each task
   records dispatch count, accumulated run ticks, and maximum uninterrupted run
   slice. The scheduler records distinct-task switches and C decision duration
   (maximum, total, and sample count). The QEMU payload now runs three CPU-bound
   tasks without voluntary yield and checks dispatch fairness/runtime accounting
-  before reporting measurements. Host stress tests and user-run GNU GCC/QEMU/OpenSBI v1.8 runtime
+  before reporting measurements. Host stress tests and GNU GCC/QEMU/OpenSBI v1.8 runtime
   validation pass.
 
 ### Build contract
@@ -74,9 +74,10 @@ initialization still implement the existing M-mode ABI.
 
 The S-mode timer path uses the standard SBI TIME `set_timer` call and the
 architected `time` counter. `make check-s-mode-image` checks the separate payload
-link; `make run-s-mode` is the runtime test target. The independent S-mode payload's handoff, cooperative scheduling, SBI TIME/STIP
-preemption, timer hardening, and three-task stress workload passed user-run
-GNU RISC-V GCC/QEMU/OpenSBI v1.8 validation. S-mode memory/VM preparation,
+link; `make test-s-mode` runs it on QEMU/OpenSBI (`make run-s-mode` is also
+available for a direct run). The independent S-mode payload's handoff, cooperative scheduling, SBI TIME/STIP
+preemption, timer hardening, and three-task stress workload passed GNU RISC-V
+GCC/QEMU/OpenSBI v1.8 validation. S-mode memory/VM preparation,
 including firmware `/reserved-memory` comparison, also passed. The SATP/high-half
 activation path passed runtime acceptance, including post-paging SBI console,
 Trap vector/stack checks, direct-map validation, and timer-preemption stress.
@@ -84,10 +85,9 @@ The default M-mode runtime remains unchanged.
 
 ### Host tests
 
-- `make test-hal-host`: host IRQ no-op semantics and SBI unsupported stub.
-- `make test-memory-host`: regression for Sv39, boot mappings, Heap, Slab, and
-  physical memory; now links the shared IRQ abstraction.
-- `make test-vm-layout-host`: virtual address layout regression.
+`make test-host` runs the Host suite for IRQ/SBI behavior, physical memory,
+Heap/Slab, Sv39 address layout, boot mappings, S-mode Trap ABI, task lifecycle,
+EDF scheduling, and timer arithmetic.
 
 ### Explicitly deferred
 
@@ -114,9 +114,9 @@ The default M-mode runtime remains unchanged.
 
 ### Current platform scope
 
-The only supported execution and regression platform in the current project scope is QEMU `virt`. Its UART, timer, interrupt-controller and MMIO descriptors are maintained in `src/platform/qemu_virt/platform.c` and `virt.dts`.
-
-No physical-board boot path, SoC-specific CSR/PTE policy, board device driver, or hardware bring-up procedure is maintained. Do not infer hardware compatibility from the QEMU S-mode results. Hardware work is excluded unless the user explicitly confirms that the board is operational and requests that work to resume.
+当前执行与回归平台为 QEMU `virt`。UART、timer、中断控制器和 MMIO
+描述位于 `src/platform/qemu_virt/platform.c` 与 `virt.dts`。实体板启动流程、
+SoC 特定 CSR/PTE 策略和板级设备驱动尚未纳入当前实现。
 
 
 ## M-mode Monitor / S-mode Kernel design
@@ -247,7 +247,7 @@ Delegation is an explicit allow-list, not a blanket write of all bits.
 - Do not expect `MTIP` to be delegated to S-mode. It is a machine-level timer interrupt; when no Sstc direct S timer path is used, M-mode handles MTIP and delivers a supervisor timer event through the SBI timer service.
 - Probe the implemented/writable delegation bits instead of assuming every hart supports every optional delegation bit.
 
-Kernel threads running in S-mode must use normal kernel C APIs for internal operations such as yield/job completion. Reserve S-mode `ecall` for SBI calls. Future U-mode tasks use U-mode ECALL (cause 8) for the user-to-kernel syscall ABI. This avoids conflating the S-mode SBI doorbell with a kernel-thread syscall mechanism.
+S-mode 内核线程通过内核 C API 完成 yield 和 job completion 等内部操作；S-mode `ecall` 保留给 SBI。未来 U-mode 任务使用 U-mode ECALL（cause 8）进入内核系统调用接口。
 
 ### 6. Timer and clock abstraction
 

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "arch/irq.h"
+ls
 #include "boot_vm.h"
 #include "heap.h"
 #include "memops.h"
@@ -30,7 +31,7 @@
 #ifndef OS_BUILD_TAG
 #define OS_BUILD_TAG "manual"
 #endif
-static const char build_tag[] = OS_BUILD_TAG;
+    static const char build_tag[] = OS_BUILD_TAG;
 
 enum : uint64_t {
     SYS_YIELD = 0,
