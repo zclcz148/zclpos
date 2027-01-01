@@ -1,6 +1,6 @@
 CROSS   ?= riscv64-unknown-elf-
 HOST_CC ?= gcc
-HOST_TEST_FLAGS := -std=c23 -O2 -Wall -Wextra -Wconversion -Wshadow \
+HOST_TEST_FLAGS := -std=c23 -O2 -Wall -Wextra -Wconversion -Wshadow -Wpedantic\
   -Wstrict-prototypes -Werror -Iinclude
 HOST_S_TASK_FLAGS := $(HOST_TEST_FLAGS) -falign-functions=2
 HOST_S_TASK_SOURCES := src/arch/riscv/irq.c src/arch/riscv/strap.c \
@@ -30,7 +30,7 @@ ARCH_FLAGS := -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany -mno-relax
 COMMON_FLAGS := $(ARCH_FLAGS) -std=c23 -ffreestanding -fno-builtin \
   -fno-stack-protector -fno-pie -fno-pic -fno-common \
   -fno-asynchronous-unwind-tables -fno-unwind-tables -msmall-data-limit=0 \
-  -Wall -Wextra -Wconversion -Wshadow -Wstrict-prototypes
+  -Wall -Wextra -Wconversion -Wshadow -Wstrict-prototypes -Wpedantic
 CFLAGS  ?= -O2 -g
 CFLAGS  += $(COMMON_FLAGS) $(PRIVILEGE_FLAGS)
 ASFLAGS := $(ARCH_FLAGS) -ffreestanding -fno-pie -fno-pic
