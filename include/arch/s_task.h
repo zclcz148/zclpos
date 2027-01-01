@@ -141,8 +141,5 @@ void arch_s_task_yield(void);
 /* Installed as the initial task's ra; task return is treated as task exit. */
 _Noreturn void arch_s_task_exit_trampoline(void);
 
-/* Strong S-mode trap dispatch hooks for timer interrupts and EBREAK services. */
-ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame);
-ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame);
 
 #endif
