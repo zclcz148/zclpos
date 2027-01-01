@@ -1,4 +1,5 @@
 #include "arch/s_task.h"
+#include "arch/s_sync.h"
 #include "arch/s_timer.h"
 
 #include <stdio.h>
@@ -13,6 +14,7 @@ static _Alignas(16) unsigned char task_stack[1024];
 static _Alignas(16) unsigned char idle_stack[1024];
 static ArchSTask task;
 static ArchSTask idle_task;
+static ArchSMutex mutex;
 static uint64_t mock_time = UINT64_C(1000);
 static uint64_t mock_deadline;
 static bool timer_armed;
@@ -52,7 +54,8 @@ int main(void) {
     timer_armed = true;
     if (!arch_s_scheduler_enable_timer_preemption() ||
         arch_s_scheduler_first_frame() != &task.context.frame ||
-        mock_deadline != UINT64_C(2000))
+        mock_deadline != UINT64_C(2000) || !arch_s_mutex_init(&mutex) ||
+        !arch_s_mutex_try_lock(&mutex) || task.mutexes_held != 1U)
         return 2;
 
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = {0};
@@ -60,8 +63,10 @@ int main(void) {
     frame.sepc = UINT64_C(0x4000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
     frame.x[2] = (uint64_t)(uintptr_t)(task_stack + 512U);
-    if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        task.state != ARCH_S_TASK_DEAD || task.context.valid)
+    /* A deadline miss while owning a mutex must fail-stop before teardown. */
+    if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
+        !task.context.valid || arch_s_mutex_owner(&mutex) != &task ||
+        task.mutexes_held != 1U)
         return 3;
 
     RtReservation reservation = {0};
@@ -70,6 +75,6 @@ int main(void) {
         reservation.budget_exhaustions != 1U)
         return 4;
 
-    puts("HOST S-TASK EDF DEADLINE TEST: PASS running-at-deadline=PASS context-invalidation=PASS fail-stop-accounting=PASS");
+    puts("HOST S-TASK EDF DEADLINE TEST: PASS running-at-deadline=PASS held-mutex-deadline-fail-stop=PASS fail-stop-accounting=PASS");
     return 0;
 }

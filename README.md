@@ -6,8 +6,8 @@ zclpos 是一个使用 GNU C23 编写的 RV64 RISC-V 内核实验项目。默认
 
 - **内核基础：** 已具备启动、Trap、上下文切换、系统调用、定时器抢占和基础实时任务调度。
 - **内存管理：** 已实现 FDT 内存信息解析、物理页分配、Heap、Slab、Sv39 页表管理和启动映射。
-- **S-mode：** 已完成 OpenSBI 交接、Trap ABI、单 hart EDF 任务调度、FIFO wait queue、SBI TIME/STIP 定时器、固件保留区处理，以及 Sv39 高半区和 direct map 启动验证；wait queue 与 EDF 工作负载已有 QEMU/OpenSBI 运行验收。
-- **同步原语：** 已实现基于 wait queue 的计数信号量和非递归互斥锁，Host 测试及 Clang RV64 S-mode 编译链接通过；新增的 QEMU 工作负载仍待运行验收。
+- **S-mode：** 已完成 OpenSBI 交接、Trap ABI、单 hart EDF 任务调度、FIFO wait queue、SBI TIME/STIP 定时器、固件保留区处理，以及 Sv39 高半区和 direct map 启动验证；统一 EDF、wait queue 与同步原语工作负载已通过 GNU RISC-V GCC、QEMU 和 OpenSBI 运行验收。
+- **同步原语：** 已实现基于 wait queue 的计数信号量和非递归互斥锁；Host 测试与 S-mode QEMU 运行测试均已覆盖阻塞、唤醒和互斥锁竞争。任务持锁退出或持锁发生 deadline miss 时采用 fail-stop，不自动回收 Mutex。
 
 ## 构建与测试
 

@@ -43,7 +43,7 @@ make run-s-mode
 
 `make check-s-mode-image` 执行独立 S-mode ELF 的编译和链接；`make run-s-mode` 在 QEMU `virt` + OpenSBI 中运行该映像；`make test-s-mode` 将两步合并为一个入口。当前已验证 OpenSBI handoff、固件 `/reserved-memory`、S-mode 内存初始化、Boot VM、Sv39 SATP 激活、高半区跳转、栈与 Trap CSR 重定位、direct map、SBI console、Trap、定时器抢占、统一 EDF 工作负载和 FIFO wait queue。
 
-计数信号量和非递归互斥锁已加入 S-mode EDF 工作负载，覆盖阻塞等待、post 唤醒和互斥锁竞争。Host 测试通过，Clang RV64 编译链接通过；GNU RISC-V GCC/QEMU 运行验收待执行。
+计数信号量和非递归互斥锁已加入 S-mode EDF 工作负载，覆盖阻塞等待、post 唤醒和互斥锁竞争；统一工作负载已通过 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。Host 回归还覆盖持锁退出和持锁 deadline miss 的 fail-stop 约束。
 
 ## 5. 汇编与 ABI 检查
 

@@ -244,7 +244,7 @@ test-s-task-edf-host:
 
 test-s-task-edf-deadline-host:
 	mkdir -p build-host
-	$(HOST_CC) $(HOST_S_TASK_FLAGS) $(HOST_S_TASK_SOURCES) tests/host_s_task_edf_deadline_test.c \
+	$(HOST_CC) $(HOST_S_TASK_FLAGS) $(HOST_S_SYNC_SOURCES) tests/host_s_task_edf_deadline_test.c \
 	  -o build-host/s-task-edf-deadline-test
 	build-host/s-task-edf-deadline-test
 

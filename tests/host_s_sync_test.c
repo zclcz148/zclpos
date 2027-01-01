@@ -139,9 +139,18 @@ int main(void) {
         !arch_s_mutex_try_lock(&mutex) ||
         arch_s_mutex_owner(&mutex) != &task_b ||
         !arch_s_mutex_unlock(&mutex) ||
-        arch_s_mutex_owner(&mutex) != NULL)
+        arch_s_mutex_owner(&mutex) != NULL || task_b.mutexes_held != 0U)
         return 12;
 
-    puts("HOST S-SYNC TEST: PASS semaphore-count=PASS semaphore-wake=PASS mutex-owner=PASS mutex-wake=PASS");
+    /* Exiting while owning a mutex must fail-stop, not leave a dead owner. */
+    if (!arch_s_mutex_try_lock(&mutex) || task_b.mutexes_held != 1U)
+        return 13;
+    frame = make_service_frame(ARCH_S_TASK_SYSCALL_EXIT, UINT64_C(0x6000),
+                               (uintptr_t)(stack_b + 512U));
+    if (s_trap_handler(&frame) != NULL || task_b.state != ARCH_S_TASK_RUNNING ||
+        arch_s_mutex_owner(&mutex) != &task_b || task_b.mutexes_held != 1U)
+        return 14;
+
+    puts("HOST S-SYNC TEST: PASS semaphore-count=PASS semaphore-wake=PASS mutex-owner=PASS mutex-wake=PASS held-mutex-exit-fail-stop=PASS");
     return 0;
 }

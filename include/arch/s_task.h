@@ -44,6 +44,8 @@ typedef struct ArchSTask {
     uint64_t run_start_time;
     bool run_time_valid;
     size_t scheduler_id;
+    /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
+    size_t mutexes_held;
     /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
     ArchSWaitQueue* wait_queue;
     struct ArchSTask* wait_next;

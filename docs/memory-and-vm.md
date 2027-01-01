@@ -475,7 +475,6 @@ active.
   constants.
 - Define device memory attributes using platform capabilities/PMA and any
   detected, supported extensions.
-- The S-mode image identity aliases are retired after the high-half/direct-map transition. The implementation and Host coverage exist; GNU RISC-V GCC/QEMU runtime acceptance remains pending. This does not remove arbitrary low mappings or change M-mode.
 - Add per-task address spaces, page-fault policy, and isolation only after the
   single-address-space S-mode activation is stable.
 - Add SMP TLB shootdown and page-table synchronization before multi-hart use.
@@ -538,4 +537,4 @@ correct. A fresh direct-map allocation/read-write/free probe follows. SBI
 console output and the existing SBI TIME timer-preemption stress execute only
 after retirement, exercising the post-retirement ECALL and Trap paths.
 
-The Host memory suite tests the page-table mutation and table reclamation. It cannot emulate a hardware TLB or prove the architectural fence; GNU RISC-V GCC/QEMU runtime acceptance remains required.
+The Host memory suite tests the page-table mutation and table reclamation. It cannot emulate a hardware TLB or prove the architectural fence; the separate S-mode GNU RISC-V GCC/QEMU/OpenSBI run has verified the local fence and identity-alias retirement path.

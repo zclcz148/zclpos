@@ -231,6 +231,7 @@ bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
     task->run_start_time = 0U;
     task->run_time_valid = false;
     task->scheduler_id = SIZE_MAX;
+    task->mutexes_held = 0U;
     task->wait_queue = NULL;
     task->wait_next = NULL;
     return true;
@@ -410,6 +411,8 @@ static bool edf_update_releases(uint64_t now) {
         if (task == NULL) return false;
         const RtReservation* reservation = &edf_scheduler.tasks[i];
         if ((missed & (UINT64_C(1) << i)) != 0U) {
+            /* A missed task cannot leave a mutex with a dead owner pointer. */
+            if (task->mutexes_held != 0U) return false;
             if (task->wait_queue != NULL && !wait_queue_remove_task(task))
                 return false;
             task->state = ARCH_S_TASK_DEAD;
@@ -681,6 +684,10 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame) {
     if (frame->sepc > UINT64_MAX - UINT64_C(4)) return NULL;
 
     ArchSTask* previous = current_task;
+    /* Mutex ownership is not recoverable; exiting while holding one is fatal. */
+    if (service == ARCH_S_TASK_SYSCALL_EXIT &&
+        previous != idle_task && previous->mutexes_held != 0U)
+        return NULL;
     const uint64_t measure_start = schedule_measure_begin();
     account_task_runtime(previous);
     if (edf_enabled && edf_started) {

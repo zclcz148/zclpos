@@ -106,8 +106,12 @@ bool arch_s_mutex_try_lock(ArchSMutex* mutex) {
     const ArchIrqState irq_state = arch_irq_save();
     ArchSTask* const current = arch_s_scheduler_current_task();
     const bool acquired = mutex_valid(mutex) && current != NULL &&
-                          mutex->owner == NULL;
-    if (acquired) mutex->owner = current;
+                          mutex->owner == NULL &&
+                          current->mutexes_held != SIZE_MAX;
+    if (acquired) {
+        mutex->owner = current;
+        ++current->mutexes_held;
+    }
     arch_irq_restore(irq_state);
     return acquired;
 }
@@ -123,7 +127,12 @@ bool arch_s_mutex_lock(ArchSMutex* mutex) {
             return false;
         }
         if (mutex->owner == NULL) {
+            if (current->mutexes_held == SIZE_MAX) {
+                arch_irq_restore(irq_state);
+                return false;
+            }
             mutex->owner = current;
+            ++current->mutexes_held;
             arch_irq_restore(irq_state);
             return true;
         }
@@ -137,10 +146,12 @@ bool arch_s_mutex_unlock(ArchSMutex* mutex) {
     if (!mutex_pointer_valid(mutex)) return false;
     const ArchIrqState irq_state = arch_irq_save();
     ArchSTask* const current = arch_s_scheduler_current_task();
-    if (!mutex_valid(mutex) || current == NULL || mutex->owner != current) {
+    if (!mutex_valid(mutex) || current == NULL || mutex->owner != current ||
+        current->mutexes_held == 0U) {
         arch_irq_restore(irq_state);
         return false;
     }
+    --current->mutexes_held;
     mutex->owner = NULL;
     (void)arch_s_wait_queue_wake_one(&mutex->waiters);
     arch_irq_restore(irq_state);

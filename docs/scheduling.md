@@ -98,7 +98,7 @@ EDF 模式下，阻塞任务保留当前周期作业、绝对截止期和剩余�
 - `ArchSSemaphore`：计数信号量，支持初始化、阻塞等待、非阻塞 `try_wait`、`post` 和等待者计数。`post` 增加计数并唤醒一个等待任务；计数溢出时返回失败。
 - `ArchSMutex`：非递归互斥锁，记录当前 `ArchSTask` 所有者，支持阻塞/非阻塞加锁、解锁、所有者查询和等待者计数。只有所有者可以解锁。
 
-等待操作在同一个关中断临界区内检查条件并进入 wait queue，避免丢失唤醒。互斥锁解锁时先清空 owner，再按 FIFO 唤醒一个等待者；被唤醒任务恢复运行后重新检查锁状态，因此允许调度期间其他任务先获得锁，不承诺严格 FIFO 加锁顺序。当前版本不实现优先级继承，也不支持 owner 任务退出时自动释放锁；任务必须在退出前释放持有的互斥锁。同步对象由调用者持有，初始化后不可移动，且必须覆盖所有等待者的生命周期。
+等待操作在同一个关中断临界区内检查条件并进入 wait queue，避免丢失唤醒。互斥锁解锁时先清空 owner，再按 FIFO 唤醒一个等待者；被唤醒任务恢复运行后重新检查锁状态，因此允许调度期间其他任务先获得锁，不承诺严格 FIFO 加锁顺序。当前版本不实现优先级继承，也不自动回收任务退出时持有的锁。TCB 记录任务当前持有的 Mutex 数量：普通 exit 在持锁时拒绝继续退出并进入 fail-stop；EDF deadline miss 若发生在持锁任务上，也进入 fail-stop，避免继续运行时留下指向 DEAD 任务的 owner。任务必须在退出或进入可能触发 deadline miss 的阻塞路径前释放持有的互斥锁。同步对象由调用者持有，初始化后不可移动，且必须覆盖所有等待者的生命周期。
 
 S-mode yield、exit、job-complete 和 block 使用委托到 S-mode 的 EBREAK 服务。S-mode ECALL（cause 9）保留给 OpenSBI SBI 调用，不作为内核私有 syscall 通道。具体寄存器和 magic 约定见 [ABI 约定](abi.md)。
 
@@ -131,7 +131,7 @@ C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完�
 
 S-mode 已接入周期任务预约、作业完成、预算耗尽、周期释放和 deadline-miss 处理；定时器可根据下一个预算或释放事件设置绝对 SBI TIME deadline。启动工作负载使用三个隐式截止期任务，覆盖作业完成、等待、重新释放和退出流程。
 
-Host 测试覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI、timer 算术、FIFO wait queue，以及信号量计数/唤醒和互斥锁所有权/唤醒。M-mode QEMU 回归与独立 S-mode/OpenSBI 运行验证分别通过对应 Makefile 目标执行。S-mode wait queue、信号量和互斥锁已加入统一 OpenSBI 工作负载，仍需完成 GNU RISC-V GCC/QEMU 实际运行验收。
+Host 测试覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI、timer 算术、FIFO wait queue、信号量计数/唤醒、互斥锁所有权/唤醒，以及持锁退出和持锁 deadline miss 的 fail-stop 约束。M-mode QEMU 回归与独立 S-mode/OpenSBI 运行验证分别通过对应 Makefile 目标执行。S-mode 统一工作负载已通过 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
 
 ## 7. 后续补齐
 
