@@ -10,7 +10,7 @@
 - **周期作业（job）：** 周期任务的一次执行实例，具有 release、absolute deadline 和 remaining budget。
 - **idle：** 没有可运行作业时运行的独立上下文；其执行时间不得记入下一次释放的任务预算。
 
-S-mode 已提供单 hart FIFO wait queue，可阻塞和唤醒普通任务。信号量、互斥锁、优先级继承、任务迁移和 SMP 尚待实现。
+S-mode 已提供单 hart FIFO wait queue、计数信号量和非递归互斥锁。优先级继承、超时等待、任务迁移和 SMP 尚待实现。
 
 ## 2. EDF policy core
 
@@ -91,6 +91,15 @@ S-mode 调度器位于 `src/arch/riscv/s_task.c`，使用 `ArchSTrapFrame` / `Ar
 
 EDF 模式下，阻塞任务保留当前周期作业、绝对截止期和剩余预算，同时从可派发集合中移除，因此等待期间不消耗预算。唤醒后恢复派发资格，预算从阻塞前的剩余值继续计算；绝对截止期仍持续推进。若任务在等待期间错过截止期，deadline-miss 处理会将其从 wait queue 摘除并按现有 fail-stop 策略终止。
 
+### 信号量与互斥锁
+
+`include/arch/s_sync.h` / `src/arch/riscv/s_sync.c` 基于 FIFO wait queue 提供两种 S-mode 同步原语：
+
+- `ArchSSemaphore`：计数信号量，支持初始化、阻塞等待、非阻塞 `try_wait`、`post` 和等待者计数。`post` 增加计数并唤醒一个等待任务；计数溢出时返回失败。
+- `ArchSMutex`：非递归互斥锁，记录当前 `ArchSTask` 所有者，支持阻塞/非阻塞加锁、解锁、所有者查询和等待者计数。只有所有者可以解锁。
+
+等待操作在同一个关中断临界区内检查条件并进入 wait queue，避免丢失唤醒。互斥锁解锁时先清空 owner，再按 FIFO 唤醒一个等待者；被唤醒任务恢复运行后重新检查锁状态，因此允许调度期间其他任务先获得锁，不承诺严格 FIFO 加锁顺序。当前版本不实现优先级继承，也不支持 owner 任务退出时自动释放锁；任务必须在退出前释放持有的互斥锁。同步对象由调用者持有，初始化后不可移动，且必须覆盖所有等待者的生命周期。
+
 S-mode yield、exit、job-complete 和 block 使用委托到 S-mode 的 EBREAK 服务。S-mode ECALL（cause 9）保留给 OpenSBI SBI 调用，不作为内核私有 syscall 通道。具体寄存器和 magic 约定见 [ABI 约定](abi.md)。
 
 ## 4. S-mode timer adapter
@@ -122,10 +131,10 @@ C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完�
 
 S-mode 已接入周期任务预约、作业完成、预算耗尽、周期释放和 deadline-miss 处理；定时器可根据下一个预算或释放事件设置绝对 SBI TIME deadline。启动工作负载使用三个隐式截止期任务，覆盖作业完成、等待、重新释放和退出流程。
 
-Host 测试统一通过 `make test-host` 运行，覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI、timer 算术，以及 FIFO wait queue 的阻塞、唤醒、EDF 预算暂停和 deadline-miss 清理。M-mode QEMU 回归由 `make test-qemu` 执行；独立 S-mode/OpenSBI 运行验证使用 `make test-s-mode`。FIFO wait queue 和统一 S-mode EDF 工作负载仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
+Host 测试覆盖 EDF 准入与调度、预算核算、作业生命周期、deadline 边界、idle accounting、Trap ABI、timer 算术、FIFO wait queue，以及信号量计数/唤醒和互斥锁所有权/唤醒。M-mode QEMU 回归与独立 S-mode/OpenSBI 运行验证分别通过对应 Makefile 目标执行。S-mode wait queue、信号量和互斥锁已加入统一 OpenSBI 工作负载，仍需完成 GNU RISC-V GCC/QEMU 实际运行验收。
 
 ## 7. 后续补齐
 
-当前实现以单 hart 和隐式截止期预约为基础。后续可基于 wait queue 增加信号量、互斥锁、超时等待和任务取消，并完善任务创建与销毁、SMP 协议及 constrained-deadline/sporadic task 的准入分析。
+当前实现以单 hart 和隐式截止期预约为基础。后续可增加超时等待、任务取消和互斥锁优先级继承，并完善任务创建与销毁、SMP 协议及 constrained-deadline/sporadic task 的准入分析。
 
 实时测量还需进一步明确 Trap 与上下文切换开销的归属。QEMU 结果用于功能回归，不作为硬实时认证依据。

@@ -180,8 +180,9 @@ READY 任务时选择可选 idle task；普通任务 block 后也不参与派发
 并进入 Trap fail-stop。单 hart SBI TIME 定时器启用后，`scause` interrupt code 5（STIP）
 会触发 round-robin 抢占：保存当前任务的完整现场（异步中断不修改 `sepc`），
 选择下一个 READY 任务，并按上一绝对 deadline 推进固定 interval；若处理器延迟导致周期已过，则跳过过期周期并将 deadline 推进到未来，避免重设一个已过期的 deadline。
-当 idle 成为当前任务时，定时器被设置为 `UINT64_MAX` 并屏蔽 `sie.STIE`。保存 Trap frame 前检查任务 SP 的 16 字节对齐和任务栈边界。当前仍不支持
-外部中断确认、动态创建、锁、SMP 或用户态隔离。该路径已通过 GNU
+当 idle 成为当前任务时，定时器被设置为 `UINT64_MAX` 并屏蔽 `sie.STIE`。保存 Trap frame 前检查任务 SP 的 16 字节对齐和任务栈边界。当前支持的同步原语定义在 `include/arch/s_sync.h`：计数信号量和非递归互斥锁，均通过
+`ArchSWaitQueue` 阻塞等待。互斥锁由任务所有者解锁，任务退出前必须释放持有的锁；
+当前不实现优先级继承。外部中断确认、动态创建、SMP 和用户态隔离仍未实现。该路径已通过 GNU
 RISC-V GCC + QEMU/OpenSBI v1.8 运行验证。调度诊断为 TCB 增加饱和计数的
 `dispatch_count`、`runtime_ticks` 和 `max_run_ticks`；调度器另记录不同任务之间的
 `context_switch_count`，以及 C 层 scheduler decision 的最大/累计 tick 和样本数。

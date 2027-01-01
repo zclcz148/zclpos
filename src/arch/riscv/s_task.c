@@ -422,6 +422,15 @@ static bool edf_update_releases(uint64_t now) {
     return true;
 }
 
+ArchSTask* arch_s_scheduler_current_task(void) {
+    const ArchIrqState irq_state = arch_irq_save();
+    ArchSTask* task = current_task;
+    if (task == idle_task || task == NULL || task->state != ARCH_S_TASK_RUNNING)
+        task = NULL;
+    arch_irq_restore(irq_state);
+    return task;
+}
+
 ArchSTrapFrame* arch_s_scheduler_first_frame(void) {
     if (!scheduler_initialized || scheduler_started ||
         (task_count == 0U && idle_task == NULL) ||

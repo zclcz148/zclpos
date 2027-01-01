@@ -117,6 +117,8 @@ bool arch_s_scheduler_set_idle_task(ArchSTask* task);
 
 /* Select and mark the first task RUNNING; useful for boot integration/tests. */
 ArchSTrapFrame* arch_s_scheduler_first_frame(void);
+/* Return the current ordinary task, or NULL outside task context/while idle. */
+ArchSTask* arch_s_scheduler_current_task(void);
 
 /* Enable SPIE in every task frame after the S-mode timer is initialized. */
 bool arch_s_scheduler_enable_timer_preemption(void);

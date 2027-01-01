@@ -7,7 +7,7 @@
 | [项目目标与路线图](project-roadmap.md) | 项目目标、当前进展和后续工作 |
 | [开发与验证](development.md) | 工具链、构建命令、测试覆盖和验收标准 |
 | [特权级与平台架构](platform-architecture.md) | M/S-mode 边界、SBI/HAL、启动交接和 Trap 约束 |
-| [调度与实时策略](scheduling.md) | EDF 核心、周期任务生命周期、FIFO 等待队列和定时器适配 |
+| [调度与实时策略](scheduling.md) | EDF 核心、周期任务生命周期、FIFO 等待队列、信号量、互斥锁和定时器适配 |
 | [ABI 约定](abi.md) | 系统调用、TrapFrame、任务上下文和实时接口 |
 | [内存与虚拟内存](memory-and-vm.md) | FDT、物理页分配、Heap/Slab、Sv39 和 Boot VM |
 

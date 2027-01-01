@@ -13,19 +13,19 @@ zclpos 面向 RV64 RISC-V，目标是构建一个结构清楚、行为可预测�
 - FDT 内存信息解析、物理页分配器、Heap、Slab，以及 Sv39 页表和 Boot VM 映射管理。
 - 独立 S-mode 映像已完成 OpenSBI 交接、Trap 处理、任务切换、SBI TIME/STIP 抢占、固件保留区处理和 Sv39 高半区启动验证。
 - 共享 EDF 调度核心已接入 S-mode 任务生命周期和事件驱动 SBI TIME 定时器，并有 Host 测试覆盖。
+- S-mode FIFO wait queue 已支持阻塞、FIFO 唤醒和 EDF deadline-miss 清理，并完成 QEMU/OpenSBI 运行验证。
+- 基于 wait queue 的计数信号量和非递归互斥锁已实现，Host 测试通过；S-mode 工作负载已加入对应运行路径，待 QEMU/OpenSBI 验收。
 
 ### 正在推进
 
-- 完成 S-mode identity mapping 清理的 GNU RISC-V GCC/QEMU 运行验证。
-- 完成统一 S-mode EDF 工作负载的 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
-- 为 S-mode FIFO wait queue 增加实际 QEMU/OpenSBI 工作负载验收。
+- 完成 S-mode identity mapping 清理、统一 EDF、wait queue 和同步原语工作负载的 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
 - 根据 S-mode 验收结果，整理 M-mode 与 S-mode 的公共内核路径。
 
 ## 后续路线
 
-1. 完成 identity mapping 清理和统一 S-mode EDF 的运行验收。
+1. 完成 S-mode identity mapping 清理、统一 EDF、wait queue 和同步原语工作负载的运行验收。
 2. 梳理 M-mode 与 S-mode 的启动、Trap、定时器和平台服务边界，逐步减少重复实现。
-3. 基于 wait queue 增加信号量、互斥锁、超时等待和资源管理，并完善实时调度分析。
+3. 基于现有同步原语增加超时等待、任务取消和资源管理，并完善实时调度分析。
 4. 在基础内核稳定后，再推进 U-mode、进程地址空间、缺页处理、SMP、外部中断和设备驱动框架。
 5. 进一步探索专用 packet buffer、bounded queue、DMA-safe buffer ownership 和 zero-copy 网络路径。
 

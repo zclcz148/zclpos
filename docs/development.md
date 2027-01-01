@@ -18,40 +18,32 @@
 ```sh
 make clean
 make test
+make test-host
+make test-qemu
+make test-s-mode
+make test-stress
 ```
 
-`make test` 会先运行全部 Host 测试，再运行常规 M-mode QEMU 回归。需要单独运行某一层时，使用：
-
-| 命令 | 用途 |
-|---|---|
-| `make test-host` | 运行内存、HAL、VM、EDF、S-mode Trap/任务和定时器 Host 测试 |
-| `make test-qemu` | 运行 M-mode 基线、内存、实时调度和边界条件 QEMU 回归 |
-| `make test-s-mode` | 在 QEMU `virt` + OpenSBI 中运行独立 S-mode 映像 |
-| `make test-stress` | 运行高频定时器和任务抢占压力测试 |
+`make test` 运行常规 M-mode 基线回归；`make test-host` 运行全部 Host 测试，其中 `make test-s-task-wait-queue-host` 覆盖 FIFO wait queue、信号量和互斥锁。`make test-qemu` 运行 M-mode 内存、实时调度和边界条件回归；`make test-s-mode` 编译并运行独立 S-mode/OpenSBI 映像。额外的高频抢占压力测试使用 `make test-stress`。需要单独编译 S-mode 映像时可运行 `make check-s-mode-image`。
 
 ## 3. 测试覆盖
 
-Host 测试覆盖 FDT 与固件保留区、物理页分配、OOM 回滚、Heap/Slab、Sv39、Boot VM、PA/VA 契约、HAL/SBI stub、EDF 调度策略、S-mode Trap ABI、任务生命周期、FIFO wait queue、EDF 阻塞/唤醒和定时器边界。
+Host 测试覆盖 FDT 与固件保留区、物理页分配、OOM 回滚、Heap/Slab、Sv39、Boot VM、PA/VA 契约、HAL/SBI stub、EDF 调度策略、S-mode Trap ABI、任务生命周期、FIFO wait queue、信号量、互斥锁、EDF 阻塞/唤醒和定时器边界。
 
 M-mode QEMU 回归覆盖启动、Trap、上下文切换、系统调用、定时器抢占、内存子系统、EDF 周期任务和栈/异常边界。扩展压力测试单独运行，避免把高频压力负载放进每次常规回归。
 
-Host 测试主要验证 C 逻辑和数据结构；真实 CSR、Trap 返回、页表硬件 walk 和 SBI firmware 行为需要通过交叉编译及 QEMU 运行验证。
+Host 测试主要验证 C 逻辑和数据结构；同步原语的真实阻塞/恢复、CSR、Trap 返回、页表硬件 walk 和 SBI firmware 行为需要通过交叉编译及 QEMU 运行验证。
 
 ## 4. S-mode / OpenSBI 验收
 
 ```sh
-make test-s-mode
+make check-s-mode-image
+make run-s-mode
 ```
 
-`make check-s-mode-image` 只检查独立 S-mode ELF 的编译和链接；`make run-s-mode` 在 QEMU `virt` + OpenSBI 中执行该映像；`make test-s-mode` 是对应的统一测试入口。
+`make check-s-mode-image` 执行独立 S-mode ELF 的编译和链接；`make run-s-mode` 在 QEMU `virt` + OpenSBI 中运行该映像；`make test-s-mode` 将两步合并为一个入口。当前已验证 OpenSBI handoff、固件 `/reserved-memory`、S-mode 内存初始化、Boot VM、Sv39 SATP 激活、高半区跳转、栈与 Trap CSR 重定位、direct map、SBI console、Trap、定时器抢占、统一 EDF 工作负载和 FIFO wait queue。
 
-目前已经验证 OpenSBI handoff、固件 `/reserved-memory`、S-mode 内存初始化、Boot VM、Sv39 SATP 激活、高半区跳转、栈与 Trap CSR 重定位、direct map、SBI console、Trap 和定时器抢占。
-
-接下来需要完成三项运行验收：
-
-- **Identity mapping 清理：** Host GCC/Clang 和 Clang RV64 编译链接检查已通过，仍需 GNU RISC-V GCC/QEMU 运行验证。
-- **统一 S-mode EDF：** 共享调度核心、S-mode 任务周期生命周期和事件驱动 SBI TIME 已集成并有 Host 覆盖，仍需完成 GNU RISC-V GCC/QEMU/OpenSBI 工作负载验收。
-- **FIFO wait queue：** 阻塞、唤醒和 EDF deadline-miss 清理已有 Host 覆盖，仍需在 QEMU/OpenSBI 下验证任务切换与等待恢复。
+计数信号量和非递归互斥锁已加入 S-mode EDF 工作负载，覆盖阻塞等待、post 唤醒和互斥锁竞争。Host 测试通过，Clang RV64 编译链接通过；GNU RISC-V GCC/QEMU 运行验收待执行。
 
 ## 5. 汇编与 ABI 检查
 

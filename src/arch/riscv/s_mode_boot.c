@@ -1,5 +1,6 @@
 #include "arch/irq.h"
 #include "arch/s_task.h"
+#include "arch/s_sync.h"
 #include "arch/s_timer.h"
 #include "arch/trap.h"
 #include "boot_vm.h"
@@ -29,6 +30,8 @@ static ArchSTask task_b;
 static ArchSTask task_c;
 static ArchSTask idle_task;
 static ArchSWaitQueue s_mode_wait_queue;
+static ArchSSemaphore s_mode_semaphore;
+static ArchSMutex s_mode_mutex;
 static BootVmSpace boot_vm_space;
 static uintptr_t s_mode_image_physical_start;
 static uint64_t s_mode_satp_expected;
@@ -44,6 +47,10 @@ static volatile uint64_t task_c_jobs;
 static volatile bool task_a_wait_resumed;
 static volatile bool task_b_wait_resumed;
 static volatile bool wait_queue_wake_policy_passed;
+static volatile bool task_a_semaphore_acquired;
+static volatile bool task_b_semaphore_acquired;
+static volatile bool task_a_mutex_released;
+static volatile bool task_b_mutex_released;
 
 extern uint8_t __s_mode_image_start[];
 extern uint8_t __s_mode_boot_stack_bottom[];
@@ -254,6 +261,15 @@ static void task_a_entry(void* argument) {
     arch_s_task_block(&s_mode_wait_queue);
     arch_irq_restore(irq_state);
     task_a_wait_resumed = true;
+    if (!arch_s_semaphore_wait(&s_mode_semaphore))
+        s_mode_fail("task A semaphore wait");
+    task_a_semaphore_acquired = true;
+    if (!arch_s_mutex_lock(&s_mode_mutex))
+        s_mode_fail("task A mutex lock");
+    arch_s_task_yield();
+    if (!arch_s_mutex_unlock(&s_mode_mutex))
+        s_mode_fail("task A mutex unlock");
+    task_a_mutex_released = true;
 
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
@@ -271,6 +287,14 @@ static void task_b_entry(void* argument) {
     arch_s_task_block(&s_mode_wait_queue);
     arch_irq_restore(irq_state);
     task_b_wait_resumed = true;
+    if (!arch_s_semaphore_wait(&s_mode_semaphore))
+        s_mode_fail("task B semaphore wait");
+    task_b_semaphore_acquired = true;
+    if (!arch_s_mutex_lock(&s_mode_mutex))
+        s_mode_fail("task B mutex lock");
+    if (!arch_s_mutex_unlock(&s_mode_mutex))
+        s_mode_fail("task B mutex unlock");
+    task_b_mutex_released = true;
 
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
@@ -307,6 +331,10 @@ static void task_c_entry(void* argument) {
     if (!wait_queue_wake_policy_passed)
         s_mode_fail("wait queue FIFO wake-one/wake-all");
     arch_s_task_yield();
+    if (!arch_s_semaphore_post(&s_mode_semaphore) ||
+        !arch_s_semaphore_post(&s_mode_semaphore) ||
+        arch_s_semaphore_waiter_count(&s_mode_semaphore) != 0U)
+        s_mode_fail("semaphore post/wake");
 
     for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
         for (uint64_t work = 0; work < UINT64_C(2000); ++work)
@@ -337,6 +365,13 @@ static _Noreturn void idle_entry(void* argument) {
                                   wait_queue_wake_policy_passed &&
                                   arch_s_wait_queue_waiter_count(
                                       &s_mode_wait_queue) == 0U;
+    const bool semaphore_valid = task_a_semaphore_acquired &&
+                                 task_b_semaphore_acquired &&
+                                 arch_s_semaphore_waiter_count(
+                                     &s_mode_semaphore) == 0U;
+    const bool mutex_valid = task_a_mutex_released && task_b_mutex_released &&
+                             arch_s_mutex_owner(&s_mode_mutex) == NULL &&
+                             arch_s_mutex_waiter_count(&s_mode_mutex) == 0U;
     const bool progress_valid = task_a_progress != 0U &&
                                 task_b_progress != 0U &&
                                 task_c_progress != 0U;
@@ -369,14 +404,18 @@ static _Noreturn void idle_entry(void* argument) {
         reservation_a.budget_exhaustions == 0U &&
         reservation_b.budget_exhaustions == 0U &&
         reservation_c.budget_exhaustions == 0U;
-    const bool pass = tasks_finished && wait_queue_valid && progress_valid &&
-                      dispatch_coverage && runtime_valid && scheduler_valid &&
-                      jobs_valid;
+    const bool pass = tasks_finished && wait_queue_valid && semaphore_valid &&
+                      mutex_valid && progress_valid && dispatch_coverage &&
+                      runtime_valid && scheduler_valid && jobs_valid;
 
     s_mode_console_write("\nzclpos S-mode EDF: ");
     s_mode_console_write(pass ? "PASS" : "FAIL");
     s_mode_console_write(" wait-queue=");
     s_mode_console_write(wait_queue_valid ? "PASS" : "FAIL");
+    s_mode_console_write(" semaphore=");
+    s_mode_console_write(semaphore_valid ? "PASS" : "FAIL");
+    s_mode_console_write(" mutex=");
+    s_mode_console_write(mutex_valid ? "PASS" : "FAIL");
     s_mode_console_write(" task-exit=");
     s_mode_console_write(tasks_finished ? "PASS" : "FAIL");
     s_mode_console_write(" progress=");
@@ -450,8 +489,10 @@ static _Noreturn void s_mode_start_scheduler(void) {
     /* All runtime pointers are created here, after high-half execution. */
     arch_s_trap_init(trap_stack_top);
     if (!arch_s_scheduler_init()) s_mode_fail("scheduler init");
-    if (!arch_s_wait_queue_init(&s_mode_wait_queue))
-        s_mode_fail("wait queue init");
+    if (!arch_s_wait_queue_init(&s_mode_wait_queue) ||
+        !arch_s_semaphore_init(&s_mode_semaphore, 0U) ||
+        !arch_s_mutex_init(&s_mode_mutex))
+        s_mode_fail("synchronization primitive init");
     if (!arch_s_task_init(&task_a, task_a_stack, sizeof(task_a_stack),
                           task_a_entry, NULL) ||
         !arch_s_task_init(&task_b, task_b_stack, sizeof(task_b_stack),
@@ -485,7 +526,7 @@ static _Noreturn void s_mode_start_scheduler(void) {
     if (!arch_s_scheduler_enable_timer_preemption())
         s_mode_fail("scheduler timer-preemption enable");
 
-    s_mode_console_write("zclpos: starting 3-task S-mode EDF periodic-job test\n");
+    s_mode_console_write("zclpos: starting S-mode EDF and synchronization test\n");
     arch_s_scheduler_start();
 }
 

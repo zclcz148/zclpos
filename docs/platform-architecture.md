@@ -84,8 +84,7 @@ initialization still implement the existing M-mode ABI.
 
 The S-mode timer path uses the standard SBI TIME `set_timer` call and the
 architected `time` counter. `make check-s-mode-image` checks the separate payload
-link; `make test-s-mode` runs it on QEMU/OpenSBI (`make run-s-mode` is also
-available for a direct run). The independent S-mode payload's handoff, cooperative scheduling, SBI TIME/STIP
+link; `make run-s-mode` runs it on QEMU/OpenSBI after the image is linked. The independent S-mode payload's handoff, cooperative scheduling, SBI TIME/STIP
 preemption, timer hardening, and three-task stress workload passed GNU RISC-V
 GCC/QEMU/OpenSBI v1.8 validation. S-mode memory/VM preparation,
 including firmware `/reserved-memory` comparison, also passed. The SATP/high-half
