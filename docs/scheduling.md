@@ -80,7 +80,7 @@ S-mode 调度器位于 `src/arch/riscv/s_task.c`，使用 `ArchSTrapFrame` / `Ar
 
 ### FIFO wait queue
 
-`ArchSWaitQueue` 由调用者持有，任务通过 TCB 内的 intrusive link 按 FIFO 顺序排队。队列初始化一次后即可复用；队列对象必须持续有效，直到所有等待任务都已唤醒或因 deadline miss 被移除。
+`ArchSWaitQueue` 由调用者持有，任务通过 TCB 内的 intrusive link 按 FIFO 顺序排队。队列存储必须在首次初始化前零初始化；初始化成功后不可再次初始化。队列对象必须持续有效，直到所有等待任务都已唤醒或因 deadline miss 被移除。重复初始化会返回失败，不会清空已有等待者。
 
 - `arch_s_task_block(queue)`：阻塞当前普通任务。实现通过 EBREAK 保存任务现场，并将恢复 PC 前进到调用后的指令。
 - `arch_s_wait_queue_wake_one(queue)`：唤醒队首的一个任务。
@@ -98,7 +98,7 @@ EDF 模式下，阻塞任务保留当前周期作业、绝对截止期和剩余�
 - `ArchSSemaphore`：计数信号量，支持初始化、阻塞等待、非阻塞 `try_wait`、`post` 和等待者计数。`post` 增加计数并唤醒一个等待任务；计数溢出时返回失败。
 - `ArchSMutex`：非递归互斥锁，记录当前 `ArchSTask` 所有者，支持阻塞/非阻塞加锁、解锁、所有者查询和等待者计数。只有所有者可以解锁。
 
-等待操作在同一个关中断临界区内检查条件并进入 wait queue，避免丢失唤醒。互斥锁解锁时先清空 owner，再按 FIFO 唤醒一个等待者；被唤醒任务恢复运行后重新检查锁状态，因此允许调度期间其他任务先获得锁，不承诺严格 FIFO 加锁顺序。当前版本不实现优先级继承，也不自动回收任务退出时持有的锁。TCB 记录任务当前持有的 Mutex 数量：普通 exit 在持锁时拒绝继续退出并进入 fail-stop；EDF deadline miss 若发生在持锁任务上，也进入 fail-stop，避免继续运行时留下指向 DEAD 任务的 owner。任务必须在退出或进入可能触发 deadline miss 的阻塞路径前释放持有的互斥锁。同步对象由调用者持有，初始化后不可移动，且必须覆盖所有等待者的生命周期。
+等待操作在同一个关中断临界区内检查条件并进入 wait queue，避免丢失唤醒。互斥锁解锁时先清空 owner，再按 FIFO 唤醒一个等待者；被唤醒任务恢复运行后重新检查锁状态，因此允许调度期间其他任务先获得锁，不承诺严格 FIFO 加锁顺序。当前版本不实现优先级继承，也不自动回收任务退出时持有的锁。TCB 记录任务当前持有的 Mutex 数量：普通 exit 在持锁时拒绝继续退出并进入 fail-stop；EDF deadline miss 若发生在持锁任务上，也进入 fail-stop，避免继续运行时留下指向 DEAD 任务的 owner。任务必须在退出或进入可能触发 deadline miss 的阻塞路径前释放持有的互斥锁。同步对象由调用者持有，存储必须在首次初始化前零初始化；初始化成功后不可再次初始化或移动，且必须覆盖所有等待者的生命周期。重复初始化会返回失败，避免清空等待队列或覆盖 Mutex owner。
 
 S-mode yield、exit、job-complete 和 block 使用委托到 S-mode 的 EBREAK 服务。S-mode ECALL（cause 9）保留给 OpenSBI SBI 调用，不作为内核私有 syscall 通道。具体寄存器和 magic 约定见 [ABI 约定](abi.md)。
 
@@ -123,7 +123,7 @@ STIP 进入 Trap 时 SIE 已关闭。调度器结算当前任务运行时间、�
 - C 层 scheduler decision duration（最大值、总值和样本数）；
 - EDF utilization、released/completed jobs、deadline misses、budget exhaustions。
 
-C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完整上下文切换成本。QEMU 时间单位也不是物理硬件 WCET；报告时必须注明 timebase 和测量边界。
+C 层 decision duration 不包含汇编 Trap prologue/epilogue、`sret` 和完整上下文切换成本。QEMU 时间单位不是物理硬件 WCET。
 
 ## 6. 当前集成状态与测试
 
@@ -137,4 +137,4 @@ Host 测试覆盖 EDF 准入与调度、预算核算、作业生命周期、dead
 
 当前实现以单 hart 和隐式截止期预约为基础。后续可增加超时等待、任务取消和互斥锁优先级继承，并完善任务创建与销毁、SMP 协议及 constrained-deadline/sporadic task 的准入分析。
 
-实时测量还需进一步明确 Trap 与上下文切换开销的归属。QEMU 结果用于功能回归，不作为硬实时认证依据。
+实时测量还需进一步明确 Trap 与上下文切换开销的归属。QEMU 结果不作为硬实时认证依据。

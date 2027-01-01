@@ -93,9 +93,9 @@ uint64_t arch_s_scheduler_edf_utilization_permille(void);
 void arch_s_task_job_complete(void);
 
 /*
- * Initialize a caller-owned FIFO wait queue once before publishing it.
- * A queue must not be reinitialized while it has waiters and must remain
- * alive until its waiter_count returns to zero.
+ * Initialize a zero-initialized caller-owned FIFO wait queue once before
+ * publishing it (for example: ArchSWaitQueue queue = {0};). Reinitialization
+ * is rejected, and storage must remain alive until waiter_count returns to zero.
  */
 bool arch_s_wait_queue_init(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue);

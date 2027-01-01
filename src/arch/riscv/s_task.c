@@ -493,6 +493,11 @@ void arch_s_task_job_complete(void) {
 bool arch_s_wait_queue_init(ArchSWaitQueue* queue) {
     if (!wait_queue_pointer_valid(queue)) return false;
     const ArchIrqState irq_state = arch_irq_save();
+    /* Objects are zero-initialized before first use; never reset a live queue. */
+    if (queue->magic == ARCH_S_WAIT_QUEUE_MAGIC) {
+        arch_irq_restore(irq_state);
+        return false;
+    }
     queue->head = NULL;
     queue->tail = NULL;
     queue->waiter_count = 0U;

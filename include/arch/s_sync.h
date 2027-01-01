@@ -7,7 +7,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Caller-owned, single-hart synchronization objects. Do not move after init. */
+/*
+ * Caller-owned, zero-initialized, single-hart objects (for example:
+ * ArchSMutex mutex = {0};). Initialize once before publishing; do not move or
+ * reinitialize after init. Storage must outlive all tasks that may wait on it.
+ */
 typedef struct {
     ArchSWaitQueue waiters;
     size_t count;

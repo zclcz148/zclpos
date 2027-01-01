@@ -17,18 +17,21 @@ zclpos 面向 RV64 RISC-V，目标是构建一个结构清楚、行为可预测�
 - 基于 wait queue 的计数信号量和非递归互斥锁已实现，并通过 Host 与 GNU RISC-V GCC/QEMU/OpenSBI 运行验收。
 - S-mode 任务在持有 Mutex 时退出或发生 EDF deadline miss 会 fail-stop，避免留下失效的 Mutex owner。
 
-### 正在推进
+### 当前阶段收尾
 
-- 完善 S-mode 任务退出、deadline miss、wait queue 与同步对象之间的生命周期约束及回归测试。
-- 根据 S-mode 验收结果，梳理 M-mode 与 S-mode 的公共内核路径。
+- S-mode task exit、deadline miss、wait queue 与同步对象的生命周期约束已实现，并由 Host 测试覆盖。
+- Wait Queue、Semaphore 和 Mutex 初始化拒绝重复初始化，避免清空仍有等待者或所有者的同步对象。
+- M-mode 与 S-mode 的公共内核路径保持算法共享、特权级适配分离；当前阶段不再进行开发。
 
 ## 后续路线
 
-1. 完善 S-mode task exit、deadline miss 与同步资源的生命周期约束。
-2. 梳理 M-mode 与 S-mode 的启动、Trap、定时器和平台服务边界，逐步减少重复实现。
-3. 基于现有同步原语增加超时等待、任务取消和资源管理，并完善实时调度分析。
-4. 在基础内核稳定后，再推进 U-mode、进程地址空间、缺页处理、SMP、外部中断和设备驱动框架。
-5. 进一步探索专用 packet buffer、bounded queue、DMA-safe buffer ownership 和 zero-copy 网络路径。
+以下内容属于后续独立开发方向：
+
+1. 超时等待、通用任务取消和同步资源管理。
+2. 更完整的实时调度分析，包括锁协议、阻塞时间和调度开销。
+3. U-mode、进程地址空间和缺页处理。
+4. SMP、外部中断和设备驱动框架。
+5. 专用 packet buffer、bounded queue、DMA-safe buffer ownership 和 zero-copy 网络路径。
 
 ## 设计原则
 

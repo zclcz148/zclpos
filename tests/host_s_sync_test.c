@@ -87,6 +87,9 @@ int main(void) {
         next_frame != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_BLOCKED ||
         arch_s_semaphore_waiter_count(&semaphore) != 1U ||
+        arch_s_semaphore_init(&semaphore, 99U) ||
+        arch_s_semaphore_waiter_count(&semaphore) != 1U ||
+        task_a.state != ARCH_S_TASK_BLOCKED ||
         arch_s_scheduler_current_task() != &task_b)
         return 4;
     if (!arch_s_semaphore_post(&semaphore) ||
@@ -119,6 +122,9 @@ int main(void) {
                           (uintptr_t)(stack_b + 512U), &next_frame) ||
         next_frame != &task_a.context.frame ||
         task_b.state != ARCH_S_TASK_BLOCKED ||
+        arch_s_mutex_waiter_count(&mutex) != 1U ||
+        arch_s_mutex_init(&mutex) ||
+        arch_s_mutex_owner(&mutex) != &task_a ||
         arch_s_mutex_waiter_count(&mutex) != 1U)
         return 9;
     if (!arch_s_mutex_unlock(&mutex) ||
@@ -139,7 +145,8 @@ int main(void) {
         !arch_s_mutex_try_lock(&mutex) ||
         arch_s_mutex_owner(&mutex) != &task_b ||
         !arch_s_mutex_unlock(&mutex) ||
-        arch_s_mutex_owner(&mutex) != NULL || task_b.mutexes_held != 0U)
+        arch_s_mutex_owner(&mutex) != NULL || task_b.mutexes_held != 0U ||
+        arch_s_mutex_init(&mutex))
         return 12;
 
     /* Exiting while owning a mutex must fail-stop, not leave a dead owner. */
@@ -151,6 +158,6 @@ int main(void) {
         arch_s_mutex_owner(&mutex) != &task_b || task_b.mutexes_held != 1U)
         return 14;
 
-    puts("HOST S-SYNC TEST: PASS semaphore-count=PASS semaphore-wake=PASS mutex-owner=PASS mutex-wake=PASS held-mutex-exit-fail-stop=PASS");
+    puts("HOST S-SYNC TEST: PASS semaphore-count=PASS semaphore-wake=PASS semaphore-reinit-rejected=PASS mutex-owner=PASS mutex-wake=PASS mutex-reinit-rejected=PASS held-mutex-exit-fail-stop=PASS");
     return 0;
 }

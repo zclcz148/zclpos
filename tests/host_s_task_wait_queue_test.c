@@ -78,7 +78,11 @@ int main(void) {
     if (s_trap_handler(&frame) != &task_idle.context.frame ||
         task_b.state != ARCH_S_TASK_BLOCKED ||
         task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
-        arch_s_wait_queue_waiter_count(&wait_queue) != 2U)
+        arch_s_wait_queue_waiter_count(&wait_queue) != 2U ||
+        arch_s_wait_queue_init(&wait_queue) ||
+        arch_s_wait_queue_waiter_count(&wait_queue) != 2U ||
+        task_a.state != ARCH_S_TASK_BLOCKED ||
+        task_b.state != ARCH_S_TASK_BLOCKED)
         return 5;
 
     /* Wake-one preserves FIFO order; wake-all drains the remaining waiters. */
@@ -90,7 +94,8 @@ int main(void) {
     if (arch_s_wait_queue_wake_all(&wait_queue) != 1U ||
         task_b.state != ARCH_S_TASK_READY ||
         arch_s_wait_queue_waiter_count(&wait_queue) != 0U ||
-        arch_s_wait_queue_wake_one(&wait_queue) != 0U)
+        arch_s_wait_queue_wake_one(&wait_queue) != 0U ||
+        arch_s_wait_queue_init(&wait_queue))
         return 7;
 
     /* Idle yields to the first woken task; both blocked frames resume after EBREAK. */
@@ -108,6 +113,6 @@ int main(void) {
         task_b.context.frame.sepc != UINT64_C(0x2004))
         return 9;
 
-    puts("HOST S-TASK WAIT QUEUE TEST: PASS block=PASS fifo=PASS wake-one=PASS wake-all=PASS idle-fallback=PASS resume=PASS");
+    puts("HOST S-TASK WAIT QUEUE TEST: PASS block=PASS fifo=PASS wake-one=PASS wake-all=PASS idle-fallback=PASS resume=PASS reinit-rejected=PASS");
     return 0;
 }
