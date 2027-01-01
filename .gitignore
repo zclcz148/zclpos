@@ -5,11 +5,6 @@
 *.map
 *.dis
 *.elf
-docs/phase*
-docs/PATCH*
-docs/porting*
-docs/regression*
-nohup.out
 *.swp
 *.swo
 *~
