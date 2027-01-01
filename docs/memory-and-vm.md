@@ -129,7 +129,7 @@ boot, before task scheduling starts. It verifies metadata invariants after the
 major allocation/free phases. `make test-memory` exercises these checks on the
 target kernel with the project RISC-V GNU GCC/QEMU toolchain.
 
-The host test suite is executable with native GNU C23 and was also exercised
+The host test suite is executable with native ISO C23 (`-std=c23`) and was also exercised
 under AddressSanitizer and UndefinedBehaviorSanitizer. RV64 object compilation
 was checked with Clang in this environment. QEMU execution with the project's
 RISC-V GNU GCC toolchain remains a required local acceptance step.

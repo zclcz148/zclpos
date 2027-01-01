@@ -4,7 +4,7 @@
 
 ## 1. 工具链
 
-- 语言：GNU C23，使用 `-std=gnu23`。
+- 语言：标准 C23（STD C23），使用 `-std=c23`。
 - RISC-V 交叉编译器：`riscv64-unknown-elf-gcc`。
 - ISA/ABI：`rv64imac_zicsr` / `lp64`，代码模型为 `medany`。
 - 内核采用 freestanding 构建，不依赖宿主机 C 运行库。

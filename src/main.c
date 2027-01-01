@@ -13,7 +13,7 @@
 #include "slab.h"
 #include "sv39.h"
 
-/* zclpos: GNU C23 freestanding kernel for QEMU virt / RV64 M-mode. */
+/* zclpos: ISO C23 freestanding kernel for QEMU virt / RV64 M-mode. */
 
 #ifndef OS_TIMER_INTERVAL
 #define OS_TIMER_INTERVAL UINT64_C(1000000)

@@ -1,6 +1,6 @@
 CROSS   ?= riscv64-unknown-elf-
 HOST_CC ?= gcc
-HOST_TEST_FLAGS := -std=gnu23 -O2 -Wall -Wextra -Wconversion -Wshadow \
+HOST_TEST_FLAGS := -std=c23 -O2 -Wall -Wextra -Wconversion -Wshadow \
   -Wstrict-prototypes -Werror -Iinclude
 HOST_S_TASK_FLAGS := $(HOST_TEST_FLAGS) -falign-functions=2
 HOST_S_TASK_SOURCES := src/arch/riscv/irq.c src/arch/riscv/strap.c \
@@ -18,7 +18,7 @@ S_MODE_CC ?= $(CC)
 S_MODE_ARCH_FLAGS ?= $(ARCH_FLAGS)
 STRESS_PREEMPTIONS ?= 3
 TIMER_INTERVAL ?= 1000000
-BUILD_TAG ?= gnu-c23-regression
+BUILD_TAG ?= std-c23-regression
 PRIVILEGE ?= M
 PLATFORM ?= qemu_virt
 PRIVILEGE_FLAGS := -DZCLPOS_PRIVILEGE_$(PRIVILEGE)=1
@@ -27,7 +27,7 @@ $(error The complete kernel runtime is still M-mode; S-mode boot is not implemen
 endif
 
 ARCH_FLAGS := -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany -mno-relax
-COMMON_FLAGS := $(ARCH_FLAGS) -std=gnu23 -ffreestanding -fno-builtin \
+COMMON_FLAGS := $(ARCH_FLAGS) -std=c23 -ffreestanding -fno-builtin \
   -fno-stack-protector -fno-pie -fno-pic -fno-common \
   -fno-asynchronous-unwind-tables -fno-unwind-tables -msmall-data-limit=0 \
   -Wall -Wextra -Wconversion -Wshadow -Wstrict-prototypes
@@ -128,26 +128,26 @@ test: check-tools $(TARGET)
 test-special:
 	$(MAKE) BUILD=build-special TARGET=kernel-special.elf \
 	  STRESS_PREEMPTIONS=3 TIMER_INTERVAL=1000000 \
-	  BUILD_TAG=gnu-c23-special test
+	  BUILD_TAG=std-c23-special test
 
 # 10,000 timer preemptions per task, with a 1 ms timer interval.
 # Separate output paths prevent mixing stress and baseline objects.
 test-stress:
 	$(MAKE) BUILD=build-stress TARGET=kernel-stress.elf \
 	  STRESS_PREEMPTIONS=10000 TIMER_INTERVAL=10000 \
-	  BUILD_TAG=gnu-c23-stress test
+	  BUILD_TAG=std-c23-stress test
 
 # EDF reservation/budget/replenishment/idle-path demonstration.
 test-rt:
 	$(MAKE) BUILD=build-rt TARGET=kernel-rt.elf \
 	  STRESS_PREEMPTIONS=3 TIMER_INTERVAL=100000 \
-	  BUILD_TAG=gnu-c23-rt-scheduler test
+	  BUILD_TAG=std-c23-rt-scheduler test
 
 # FDT discovery, RAM reservation, and physical page-frame allocator checks.
 test-memory:
 	$(MAKE) BUILD=build-memory TARGET=kernel-memory.elf \
 	  STRESS_PREEMPTIONS=3 TIMER_INTERVAL=1000000 \
-	  BUILD_TAG=gnu-c23-memory test
+	  BUILD_TAG=std-c23-memory test
 
 # Native host-side synthetic-DTB test for the parser and allocator invariants.
 test-memory-host:

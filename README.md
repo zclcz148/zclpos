@@ -1,6 +1,6 @@
 # zclpos
 
-zclpos 是一个使用 GNU C23 编写的 RV64 RISC-V 内核实验项目。默认回归内核运行在 QEMU `virt` 的 M-mode；另有独立的 OpenSBI S-mode 映像，用于验证 supervisor 执行路径、Sv39 和任务调度。
+zclpos 是一个使用标准 C23（STD C23，`-std=c23`）编写的 RV64 RISC-V 内核实验项目。默认回归内核运行在 QEMU `virt` 的 M-mode；另有独立的 OpenSBI S-mode 映像，用于验证 supervisor 执行路径、Sv39 和任务调度。
 
 ## 当前进展
 
