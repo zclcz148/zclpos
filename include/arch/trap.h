@@ -11,11 +11,11 @@
  * aligned in size.
  */
 typedef struct {
-        uint64_t x[32];
-        uint64_t sepc;
-        uint64_t sstatus;
-        uint64_t scause;
-        uint64_t stval;
+    uint64_t x[32];
+    uint64_t sepc;
+    uint64_t sstatus;
+    uint64_t scause;
+    uint64_t stval;
 } ArchSTrapFrame;
 
 #define ARCH_S_TRAP_FRAME_SIZE      288U
@@ -50,8 +50,8 @@ _Static_assert(offsetof(ArchSTrapFrame, stval) == 280U,
  * save it here before a scheduler retains it beyond the current trap.
  */
 typedef struct {
-        _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame;
-        bool valid;
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame;
+    bool valid;
 } ArchSTrapTaskContext;
 
 _Static_assert(offsetof(ArchSTrapTaskContext, frame) == 0U,

@@ -6,13 +6,13 @@
 #include <stdint.h>
 
 typedef struct {
-        size_t extent_count;
-        size_t extent_pages;
-        size_t allocated_blocks;
-        size_t allocated_bytes;
-        size_t free_bytes;
-        size_t peak_allocated_bytes;
-        size_t allocation_failures;
+    size_t extent_count;
+    size_t extent_pages;
+    size_t allocated_blocks;
+    size_t allocated_bytes;
+    size_t free_bytes;
+    size_t peak_allocated_bytes;
+    size_t allocation_failures;
 } HeapInfo;
 
 /* Initialize after memory_init(); safe to call once during boot. */

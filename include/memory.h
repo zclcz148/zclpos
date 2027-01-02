@@ -8,29 +8,29 @@
 #define PAGE_SIZE UINT64_C(4096)
 
 typedef enum {
-        MEMORY_INIT_OK = 0,
-        MEMORY_INIT_BAD_FDT_HEADER = 1,
-        MEMORY_INIT_BAD_FDT_STRUCTURE = 2,
-        MEMORY_INIT_BAD_FDT_RESERVATIONS = 3,
-        MEMORY_INIT_BAD_KERNEL_RANGE = 4,
-        MEMORY_INIT_BAD_RAM_RANGE = 5,
-        MEMORY_INIT_PHYSICAL_SPAN_TOO_LARGE = 6,
-        MEMORY_INIT_NO_USABLE_PAGES = 7,
+    MEMORY_INIT_OK = 0,
+    MEMORY_INIT_BAD_FDT_HEADER = 1,
+    MEMORY_INIT_BAD_FDT_STRUCTURE = 2,
+    MEMORY_INIT_BAD_FDT_RESERVATIONS = 3,
+    MEMORY_INIT_BAD_KERNEL_RANGE = 4,
+    MEMORY_INIT_BAD_RAM_RANGE = 5,
+    MEMORY_INIT_PHYSICAL_SPAN_TOO_LARGE = 6,
+    MEMORY_INIT_NO_USABLE_PAGES = 7,
 } MemoryInitError;
 
 typedef struct {
-        uintptr_t physical_base;
-        uintptr_t physical_limit;
-        uint64_t ram_bytes;
-        uint64_t managed_pages;
-        uint64_t free_pages;
-        uint32_t memory_banks;
-        uint32_t reserved_regions;
-        uint32_t fdt_reserved_memory_regions;
-        uint32_t fdt_reserved_memory_ram_regions;
-        uint32_t fdt_reserved_memory_no_map_regions;
-        bool fdt_reserved_memory_present;
-        uint32_t fdt_size;
+    uintptr_t physical_base;
+    uintptr_t physical_limit;
+    uint64_t ram_bytes;
+    uint64_t managed_pages;
+    uint64_t free_pages;
+    uint32_t memory_banks;
+    uint32_t reserved_regions;
+    uint32_t fdt_reserved_memory_regions;
+    uint32_t fdt_reserved_memory_ram_regions;
+    uint32_t fdt_reserved_memory_no_map_regions;
+    bool fdt_reserved_memory_present;
+    uint32_t fdt_size;
 } MemoryInfo;
 
 /* Page-aligned RAM interval [base, limit) eligible for ordinary direct mapping.
@@ -38,19 +38,20 @@ typedef struct {
  * from allocation independently of whether they are directly mapped.
  */
 typedef struct {
-        uintptr_t base;
-        uintptr_t limit;
+    uintptr_t base;
+    uintptr_t limit;
 } MemoryRange;
 
 typedef struct {
-        uintptr_t physical_base;
-        uint64_t size;
+    uintptr_t physical_base;
+    uint64_t size;
 } MemoryReservation;
 
 /* fdt_physical_address is the DTB physical address supplied by the boot ABI.
  * Early boot must still provide an identity mapping for the DTB while parsing.
  */
-bool memory_init(uintptr_t fdt_physical_address, uintptr_t kernel_begin,
+bool memory_init(uintptr_t fdt_physical_address,
+                 uintptr_t kernel_begin,
                  uintptr_t kernel_end);
 
 /*

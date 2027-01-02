@@ -1,10 +1,13 @@
+#clang-format --version
+#   Ubuntu clang-format version 21.1.8 (6ubuntu1)
+
 Language: C
 BasedOnStyle: LLVM
 
-IndentWidth: 8
-TabWidth: 8
+IndentWidth: 4
+TabWidth: 4
 UseTab: Never
-ContinuationIndentWidth: 8
+ContinuationIndentWidth: 4
 ColumnLimit: 80
 IndentCaseLabels: false
 IndentGotoLabels: false
@@ -35,6 +38,11 @@ MaxEmptyLinesToKeep: 1
 KeepEmptyLines:
   AtStartOfBlock: false
 
+BinPackArguments: false
+AllowAllArgumentsOnNextLine: false
+BinPackParameters: false
+AllowAllParametersOfDeclarationOnNextLine: false
+
 PointerAlignment: Left
 DerivePointerAlignment: false
 SpaceAfterCStyleCast: false
@@ -55,9 +63,6 @@ AlignTrailingComments: false
 BreakBeforeBinaryOperators: None
 BreakBeforeTernaryOperators: false
 BreakStringLiterals: false
-BinPackArguments: true
-BinPackParameters: true
-AllowAllParametersOfDeclarationOnNextLine: false
 Cpp11BracedListStyle: false
 AlignConsecutiveMacros: Consecutive
 

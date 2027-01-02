@@ -13,15 +13,15 @@ typedef void (*ArchSTaskEntry)(void* argument);
 typedef struct ArchSWaitQueue ArchSWaitQueue;
 
 typedef enum {
-        ARCH_S_TASK_UNUSED = 0,
-        ARCH_S_TASK_CREATED,
-        ARCH_S_TASK_READY,
-        ARCH_S_TASK_RUNNING,
-        ARCH_S_TASK_BLOCKED,
-        ARCH_S_TASK_WAITING,
-        ARCH_S_TASK_IDLE_READY,
-        ARCH_S_TASK_IDLE_RUNNING,
-        ARCH_S_TASK_DEAD
+    ARCH_S_TASK_UNUSED = 0,
+    ARCH_S_TASK_CREATED,
+    ARCH_S_TASK_READY,
+    ARCH_S_TASK_RUNNING,
+    ARCH_S_TASK_BLOCKED,
+    ARCH_S_TASK_WAITING,
+    ARCH_S_TASK_IDLE_READY,
+    ARCH_S_TASK_IDLE_RUNNING,
+    ARCH_S_TASK_DEAD
 } ArchSTaskState;
 
 /*
@@ -32,31 +32,31 @@ typedef enum {
  * disabled; enable timer preemption only after the timer backend is armed.
  */
 typedef struct ArchSTask {
-        ArchSTrapTaskContext context;
-        uintptr_t stack_base;
-        size_t stack_size;
-        ArchSTaskState state;
-        struct ArchSTask* next;
-        /* Saturating runtime diagnostics; updated only with SIE disabled. */
-        uint64_t dispatch_count;
-        uint64_t runtime_ticks;
-        uint64_t max_run_ticks;
-        uint64_t run_start_time;
-        bool run_time_valid;
-        size_t scheduler_id;
-        /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
-        size_t mutexes_held;
-        /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
-        ArchSWaitQueue* wait_queue;
-        struct ArchSTask* wait_next;
+    ArchSTrapTaskContext context;
+    uintptr_t stack_base;
+    size_t stack_size;
+    ArchSTaskState state;
+    struct ArchSTask* next;
+    /* Saturating runtime diagnostics; updated only with SIE disabled. */
+    uint64_t dispatch_count;
+    uint64_t runtime_ticks;
+    uint64_t max_run_ticks;
+    uint64_t run_start_time;
+    bool run_time_valid;
+    size_t scheduler_id;
+    /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
+    size_t mutexes_held;
+    /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
+    ArchSWaitQueue* wait_queue;
+    struct ArchSTask* wait_next;
 } ArchSTask;
 
 /* Caller-owned queue; its storage must outlive every blocked waiter. */
 struct ArchSWaitQueue {
-        ArchSTask* head;
-        ArchSTask* tail;
-        size_t waiter_count;
-        uint64_t magic;
+    ArchSTask* head;
+    ArchSTask* tail;
+    size_t waiter_count;
+    uint64_t magic;
 };
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
@@ -71,8 +71,11 @@ _Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
 #define ARCH_S_TASK_SYSCALL_BLOCK        UINT64_C(3) /* a6 */
 
 /* Initialize caller-owned task storage with a supplied stack and entry. */
-bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
-                      ArchSTaskEntry entry, void* argument);
+bool arch_s_task_init(ArchSTask* task,
+                      void* stack,
+                      size_t stack_size,
+                      ArchSTaskEntry entry,
+                      void* argument);
 
 /*
  * Initialize the single-hart scheduler before adding any tasks. Before start,
@@ -84,11 +87,13 @@ bool arch_s_scheduler_init(void);
 /* Configure one implicit-deadline EDF reservation per ordinary task. */
 bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
                                  uint64_t period_max);
-bool arch_s_task_set_reservation(ArchSTask* task, uint64_t period,
+bool arch_s_task_set_reservation(ArchSTask* task,
+                                 uint64_t period,
                                  uint64_t budget);
 bool arch_s_scheduler_get_reservation(const ArchSTask* task,
                                       RtReservation* reservation_out);
 uint64_t arch_s_scheduler_edf_utilization_permille(void);
+
 /* Complete the current periodic job without destroying its saved context. */
 void arch_s_task_job_complete(void);
 
@@ -121,6 +126,7 @@ bool arch_s_scheduler_set_idle_task(ArchSTask* task);
 
 /* Select and mark the first task RUNNING; useful for boot integration/tests. */
 ArchSTrapFrame* arch_s_scheduler_first_frame(void);
+
 /* Return the current ordinary task, or NULL outside task context/while idle. */
 ArchSTask* arch_s_scheduler_current_task(void);
 
@@ -129,8 +135,10 @@ bool arch_s_scheduler_enable_timer_preemption(void);
 
 /* Number of timer interrupts that switched to a different task. */
 uint64_t arch_s_scheduler_preemption_count(void);
+
 /* Distinct-task switches caused by timer, yield, or exit dispatch. */
 uint64_t arch_s_scheduler_context_switch_count(void);
+
 /* Maximum measured C scheduler-decision duration in timebase ticks. */
 uint64_t arch_s_scheduler_max_decision_ticks(void);
 uint64_t arch_s_scheduler_total_decision_ticks(void);
