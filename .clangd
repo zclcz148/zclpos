@@ -1,0 +1,22 @@
+CompileFlags:
+  Add:
+    - --target=riscv64-unknown-elf
+    - -std=c23
+    - -ffreestanding
+    - -fno-builtin
+    - -Iinclude
+    - -Wno-unknown-warning-option
+  Remove:
+    - -fno-allow-store-data-races
+    - -fconserve-stack
+    - -fno-ipa-sra
+    - -fno-partial-inlining
+    - -fno-reorder-functions
+  CompilationDatabase: Ancestors
+
+Index:
+  Background: Build
+
+Diagnostics:
+  UnusedIncludes: None
+  MissingIncludes: None
