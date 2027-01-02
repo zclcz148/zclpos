@@ -18,10 +18,10 @@ static _Alignas(16) unsigned char stack_idle[1024];
 static ArchSTask task_a;
 static ArchSTask task_b;
 static ArchSTask idle_task;
-static u64 mock_time = UINT64_C(1000);
-static u64 mock_deadline;
-static u64 mock_ticks;
-static bool timer_armed;
+static u64       mock_time = u64_c(1000);
+static u64       mock_deadline;
+static u64       mock_ticks;
+static bool      timer_armed;
 
 bool
 arch_s_timer_is_armed(void)
@@ -80,10 +80,10 @@ static ArchSTrapFrame
 timer_frame(usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
-    frame.sepc = UINT64_C(0x2000);
+    frame.scause  = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5);
+    frame.sepc    = u64_c(0x2000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (u64)sp;
+    frame.x[2]    = (u64)sp;
     return frame;
 }
 
@@ -91,12 +91,12 @@ static ArchSTrapFrame
 complete_frame(usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = UINT64_C(3);
-    frame.sepc = UINT64_C(0x3000);
+    frame.scause                                               = u64_c(3);
+    frame.sepc                                                 = u64_c(0x3000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (u64)sp;
-    frame.x[16] = ARCH_S_TASK_SYSCALL_JOB_COMPLETE;
-    frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
+    frame.x[2]    = (u64)sp;
+    frame.x[16]   = ARCH_S_TASK_SYSCALL_JOB_COMPLETE;
+    frame.x[17]   = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
@@ -114,14 +114,14 @@ main(void)
         !arch_s_scheduler_add_task(&task_a) ||
         !arch_s_scheduler_add_task(&task_b) ||
         !arch_s_scheduler_set_idle_task(&idle_task) ||
-        !arch_s_scheduler_enable_edf(UINT64_C(800), UINT64_C(2000)) ||
-        !arch_s_task_set_reservation(&task_a, UINT64_C(1000), UINT64_C(200)) ||
-        !arch_s_task_set_reservation(&task_b, UINT64_C(2000), UINT64_C(200)))
+        !arch_s_scheduler_enable_edf(u64_c(800), u64_c(2000)) ||
+        !arch_s_task_set_reservation(&task_a, u64_c(1000), u64_c(200)) ||
+        !arch_s_task_set_reservation(&task_b, u64_c(2000), u64_c(200)))
         return 1;
     RtReservation reservation_snapshot = { 0 };
     if (!arch_s_scheduler_get_reservation(&task_a, &reservation_snapshot) ||
         !reservation_snapshot.used ||
-        arch_s_scheduler_edf_utilization_permille() != UINT64_C(300))
+        arch_s_scheduler_edf_utilization_permille() != u64_c(300))
         return 9;
 
     timer_armed = true;
@@ -129,7 +129,7 @@ main(void)
         return 2;
     ArchSTrapFrame* initial = arch_s_scheduler_first_frame();
     if (initial != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING || mock_deadline != UINT64_C(1200))
+        task_a.state != ARCH_S_TASK_RUNNING || mock_deadline != u64_c(1200))
         return 3;
 
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
@@ -140,18 +140,18 @@ main(void)
 
     frame = complete_frame((usize)(stack_b + 512U));
     if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        task_b.state != ARCH_S_TASK_WAITING || mock_deadline != UINT64_C(2000))
+        task_b.state != ARCH_S_TASK_WAITING || mock_deadline != u64_c(2000))
         return 5;
 
     frame = timer_frame((usize)(stack_idle + 512U));
     if (s_trap_handler(&frame) != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING || mock_time != UINT64_C(2000) ||
-        mock_deadline != UINT64_C(2200))
+        task_a.state != ARCH_S_TASK_RUNNING || mock_time != u64_c(2000) ||
+        mock_deadline != u64_c(2200))
         return 6;
 
     frame = timer_frame((usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        task_a.state != ARCH_S_TASK_WAITING || mock_deadline != UINT64_C(3000))
+        task_a.state != ARCH_S_TASK_WAITING || mock_deadline != u64_c(3000))
         return 7;
 
     frame = timer_frame((usize)(stack_idle + 512U));

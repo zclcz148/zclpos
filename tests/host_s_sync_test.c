@@ -15,12 +15,12 @@ arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 static _Alignas(16) unsigned char stack_a[1024];
 static _Alignas(16) unsigned char stack_b[1024];
 static _Alignas(16) unsigned char stack_idle[1024];
-static ArchSTask task_a;
-static ArchSTask task_b;
-static ArchSTask task_idle;
+static ArchSTask      task_a;
+static ArchSTask      task_b;
+static ArchSTask      task_idle;
 static ArchSSemaphore semaphore;
 static ArchSSemaphore overflow_semaphore;
-static ArchSMutex mutex;
+static ArchSMutex     mutex;
 
 bool
 arch_s_timer_set_deadline(u64 deadline)
@@ -69,19 +69,19 @@ static ArchSTrapFrame
 make_service_frame(u64 service, u64 pc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = UINT64_C(3);
-    frame.sepc = pc;
+    frame.scause                                               = u64_c(3);
+    frame.sepc                                                 = pc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2] = (u64)sp;
-    frame.x[16] = service;
-    frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
+    frame.x[2]    = (u64)sp;
+    frame.x[16]   = service;
+    frame.x[17]   = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
 static bool
-block_current_on(ArchSWaitQueue* queue,
-                 u64 pc,
-                 usize stack_pointer,
+block_current_on(ArchSWaitQueue*  queue,
+                 u64              pc,
+                 usize            stack_pointer,
                  ArchSTrapFrame** next_frame)
 {
     ArchSTrapFrame frame =
@@ -126,7 +126,7 @@ main(void)
     /* A blocks on the semaphore; B posts and wakes exactly one waiter. */
     ArchSTrapFrame* next_frame = NULL;
     if (!block_current_on(&semaphore.waiters,
-                          UINT64_C(0x1000),
+                          u64_c(0x1000),
                           (usize)(stack_a + 512U),
                           &next_frame) ||
         next_frame != &task_b.context.frame ||
@@ -146,7 +146,7 @@ main(void)
 
     /* Return to A, then exercise mutex ownership and recursive rejection. */
     ArchSTrapFrame frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
-                                              UINT64_C(0x2000),
+                                              u64_c(0x2000),
                                               (usize)(stack_b + 512U));
     if (s_trap_handler(&frame) != &task_a.context.frame ||
         arch_s_scheduler_current_task() != &task_a)
@@ -157,14 +157,14 @@ main(void)
 
     /* B attempts to acquire the held mutex and is queued; A unlocks it. */
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
-                               UINT64_C(0x3000),
+                               u64_c(0x3000),
                                (usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         arch_s_scheduler_current_task() != &task_b)
         return 8;
     next_frame = NULL;
     if (!block_current_on(&mutex.waiters,
-                          UINT64_C(0x4000),
+                          u64_c(0x4000),
                           (usize)(stack_b + 512U),
                           &next_frame) ||
         next_frame != &task_a.context.frame ||
@@ -183,7 +183,7 @@ main(void)
         arch_s_mutex_unlock(&mutex))
         return 11;
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
-                               UINT64_C(0x5000),
+                               u64_c(0x5000),
                                (usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         arch_s_scheduler_current_task() != &task_b ||
@@ -197,7 +197,7 @@ main(void)
     if (!arch_s_mutex_try_lock(&mutex) || task_b.mutexes_held != 1U)
         return 13;
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_EXIT,
-                               UINT64_C(0x6000),
+                               u64_c(0x6000),
                                (usize)(stack_b + 512U));
     if (s_trap_handler(&frame) != NULL || task_b.state != ARCH_S_TASK_RUNNING ||
         arch_s_mutex_owner(&mutex) != &task_b || task_b.mutexes_held != 1U)

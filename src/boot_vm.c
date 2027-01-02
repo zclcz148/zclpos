@@ -3,7 +3,7 @@
 
 #include "memory.h"
 
-#define BOOT_VM_COOKIE       UINT64_C(0x424f4f54564d5350)
+#define BOOT_VM_COOKIE       u64_c(0x424f4f54564d5350)
 #define BOOT_VM_KERNEL_FLAGS (SV39_FLAG_READ | SV39_FLAG_WRITE)
 #define BOOT_VM_TEXT_FLAGS   (SV39_FLAG_READ | SV39_FLAG_EXEC)
 #define BOOT_VM_RODATA_FLAGS SV39_FLAG_READ
@@ -75,16 +75,16 @@ direct_map_flags(const BootVmKernelLayout* kernel, usize physical_address)
 }
 
 static bool
-map_kernel_page(Sv39AddressSpace* space,
+map_kernel_page(Sv39AddressSpace*         space,
                 const BootVmKernelLayout* kernel,
-                usize physical_address)
+                usize                     physical_address)
 {
     const u64 flags = kernel_section_flags(kernel, physical_address);
     if (flags == 0)
         return false;
 
     const u64 offset = (u64)(physical_address - kernel->image_start);
-    u64 high_virtual_address;
+    u64       high_virtual_address;
     if (!add_u64(VM_LAYOUT_KERNEL_BASE, offset, &high_virtual_address))
         return false;
 
@@ -102,10 +102,10 @@ map_kernel_page(Sv39AddressSpace* space,
 
 static bool
 kernel_image_is_in_ram(const BootVmKernelLayout* kernel,
-                       const MemoryInfo* memory)
+                       const MemoryInfo*         memory)
 {
-    usize covered = kernel->image_start;
-    const size_t count = memory_get_ram_region_count();
+    usize        covered = kernel->image_start;
+    const size_t count   = memory_get_ram_region_count();
     for (size_t i = 0; i < count && covered < kernel->image_end; ++i) {
         MemoryRange region;
         if (!memory_get_ram_region(i, &region))
@@ -125,8 +125,8 @@ kernel_image_is_in_ram(const BootVmKernelLayout* kernel,
 static bool
 map_kernel_image(Sv39AddressSpace* space, const BootVmKernelLayout* kernel)
 {
-    for (usize physical = kernel->image_start; physical < kernel->image_end;
-         physical += (usize)SV39_PAGE_4K) {
+    for (usize physical  = kernel->image_start; physical < kernel->image_end;
+         physical       += (usize)SV39_PAGE_4K) {
         if (!map_kernel_page(space, kernel, physical))
             return false;
     }
@@ -135,8 +135,8 @@ map_kernel_image(Sv39AddressSpace* space, const BootVmKernelLayout* kernel)
 
 static bool
 direct_map_address(const MemoryInfo* memory,
-                   usize physical_address,
-                   u64* virtual_address_out)
+                   usize             physical_address,
+                   u64*              virtual_address_out)
 {
     if (memory == NULL || virtual_address_out == NULL ||
         physical_address < memory->physical_base ||
@@ -149,11 +149,11 @@ direct_map_address(const MemoryInfo* memory,
 }
 
 static bool
-map_direct_ram(Sv39AddressSpace* space,
+map_direct_ram(Sv39AddressSpace*         space,
                const BootVmKernelLayout* kernel,
-               const MemoryInfo* memory,
-               u64* pages_out,
-               u32* regions_out)
+               const MemoryInfo*         memory,
+               u64*                      pages_out,
+               u32*                      regions_out)
 {
     const size_t region_count = memory_get_ram_region_count();
     if (region_count == 0 || region_count > UINT32_MAX ||
@@ -185,7 +185,7 @@ map_direct_ram(Sv39AddressSpace* space,
             const bool overlaps_kernel = physical < kernel->image_end &&
                                          (u64)physical + SV39_PAGE_4K >
                                              kernel->image_start;
-            const u64 remaining = (u64)(region.limit - physical);
+            const u64  remaining = (u64)(region.limit - physical);
             const bool can_map_superpage =
                 !overlaps_kernel && remaining >= SV39_PAGE_2M &&
                 (((u64)physical & (SV39_PAGE_2M - 1U)) == 0) &&
@@ -220,18 +220,18 @@ map_direct_ram(Sv39AddressSpace* space,
         }
     }
 
-    *pages_out = mapped_pages;
+    *pages_out   = mapped_pages;
     *regions_out = (u32)region_count;
     return true;
 }
 
 static bool
 map_mmio_range(Sv39AddressSpace* space,
-               usize physical_base,
-               u64 virtual_base,
-               u64 size,
-               u64 page_size,
-               u64* pages_out)
+               usize             physical_base,
+               u64               virtual_base,
+               u64               size,
+               u64               page_size,
+               u64*              pages_out)
 {
     if (size == 0 || (physical_base & (usize)(page_size - 1U)) != 0 ||
         (virtual_base & (page_size - 1U)) != 0 || (size % page_size) != 0)
@@ -296,16 +296,16 @@ platform_mmio_is_valid(const BootVmPlatform* platform)
 }
 
 static bool
-map_platform_mmio(Sv39AddressSpace* space,
+map_platform_mmio(Sv39AddressSpace*     space,
                   const BootVmPlatform* platform,
-                  u64* pages_out)
+                  u64*                  pages_out)
 {
     if (!platform_mmio_is_valid(platform))
         return false;
     *pages_out = 0;
     for (size_t i = 0; i < platform->mmio_region_count; ++i) {
         const BootVmMmioRegion* region = &platform->mmio_regions[i];
-        u64 virtual_base;
+        u64                     virtual_base;
         if (!add_u64(VM_LAYOUT_MMIO_BASE,
                      region->virtual_offset,
                      &virtual_base) ||
@@ -322,9 +322,9 @@ map_platform_mmio(Sv39AddressSpace* space,
 
 static bool
 translation_matches(const Sv39AddressSpace* space,
-                    u64 virtual_address,
-                    usize expected_physical,
-                    u64 expected_flags)
+                    u64                     virtual_address,
+                    usize                   expected_physical,
+                    u64                     expected_flags)
 {
     Sv39Translation translation;
     return sv39_translate(space, virtual_address, &translation) &&
@@ -333,16 +333,16 @@ translation_matches(const Sv39AddressSpace* space,
 }
 
 static bool
-validate_kernel_aliases(const Sv39AddressSpace* space,
+validate_kernel_aliases(const Sv39AddressSpace*   space,
                         const BootVmKernelLayout* kernel,
-                        const MemoryInfo* memory)
+                        const MemoryInfo*         memory)
 {
-    for (usize physical = kernel->image_start; physical < kernel->image_end;
-         physical += (usize)SV39_PAGE_4K) {
-        const u64 flags = kernel_section_flags(kernel, physical);
+    for (usize physical  = kernel->image_start; physical < kernel->image_end;
+         physical       += (usize)SV39_PAGE_4K) {
+        const u64 flags  = kernel_section_flags(kernel, physical);
         const u64 offset = (u64)(physical - kernel->image_start);
-        u64 high_virtual;
-        u64 direct_virtual;
+        u64       high_virtual;
+        u64       direct_virtual;
         if (flags == 0 ||
             !add_u64(VM_LAYOUT_KERNEL_BASE, offset, &high_virtual) ||
             !direct_map_address(memory, physical, &direct_virtual) ||
@@ -355,14 +355,14 @@ validate_kernel_aliases(const Sv39AddressSpace* space,
 }
 
 static bool
-validate_direct_ram(const Sv39AddressSpace* space,
+validate_direct_ram(const Sv39AddressSpace*   space,
                     const BootVmKernelLayout* kernel,
-                    const MemoryInfo* memory)
+                    const MemoryInfo*         memory)
 {
     const size_t count = memory_get_ram_region_count();
     for (size_t i = 0; i < count; ++i) {
         MemoryRange region;
-        u64 virtual_address;
+        u64         virtual_address;
         if (!memory_get_ram_region(i, &region))
             return false;
         const u64 expected_flags = direct_map_flags(kernel, region.base);
@@ -374,8 +374,8 @@ validate_direct_ram(const Sv39AddressSpace* space,
                                  expected_flags))
             return false;
 
-        const usize last = region.limit - (usize)SV39_PAGE_4K;
-        const u64 last_flags = direct_map_flags(kernel, last);
+        const usize last       = region.limit - (usize)SV39_PAGE_4K;
+        const u64   last_flags = direct_map_flags(kernel, last);
         if (last_flags == 0 ||
             !direct_map_address(memory, last, &virtual_address) ||
             !translation_matches(space, virtual_address, last, last_flags)) {
@@ -404,8 +404,8 @@ validate_mmio(const Sv39AddressSpace* space, const BootVmPlatform* platform)
     if (!platform_mmio_is_valid(platform))
         return false;
     for (size_t i = 0; i < platform->mmio_region_count; ++i) {
-        const BootVmMmioRegion* region = &platform->mmio_regions[i];
-        const u64 probes[] = { 0U, region->size - SV39_PAGE_4K };
+        const BootVmMmioRegion* region   = &platform->mmio_regions[i];
+        const u64               probes[] = { 0U, region->size - SV39_PAGE_4K };
         for (size_t probe = 0; probe < 2U; ++probe) {
             const u64 offset = probes[probe];
             const u64 virtual_address =
@@ -423,9 +423,9 @@ validate_mmio(const Sv39AddressSpace* space, const BootVmPlatform* platform)
 }
 
 bool
-boot_vm_validate(const BootVmSpace* space,
+boot_vm_validate(const BootVmSpace*        space,
                  const BootVmKernelLayout* kernel,
-                 const BootVmPlatform* platform)
+                 const BootVmPlatform*     platform)
 {
     if (space == NULL || space->cookie != BOOT_VM_COOKIE ||
         !kernel_layout_is_valid(kernel) ||
@@ -442,7 +442,7 @@ boot_vm_validate(const BootVmSpace* space,
         return false;
 
     Sv39Translation null_translation;
-    u64 high_image_end;
+    u64             high_image_end;
     if (!add_u64(VM_LAYOUT_KERNEL_BASE,
                  (u64)(kernel->image_end - kernel->image_start),
                  &high_image_end))
@@ -468,10 +468,10 @@ boot_vm_retire_identity(BootVmSpace* space, const BootVmKernelLayout* kernel)
         return false;
 
     /* Preflight the complete range before making the first destructive edit. */
-    for (usize physical = kernel->image_start; physical < kernel->image_end;
-         physical += (usize)SV39_PAGE_4K) {
+    for (usize physical  = kernel->image_start; physical < kernel->image_end;
+         physical       += (usize)SV39_PAGE_4K) {
         Sv39Translation translation;
-        const u64 flags = kernel_section_flags(kernel, physical);
+        const u64       flags = kernel_section_flags(kernel, physical);
         if (flags == 0 ||
             !sv39_translate(&space->address_space,
                             (u64)physical,
@@ -481,8 +481,8 @@ boot_vm_retire_identity(BootVmSpace* space, const BootVmKernelLayout* kernel)
             return false;
     }
 
-    for (usize physical = kernel->image_start; physical < kernel->image_end;
-         physical += (usize)SV39_PAGE_4K) {
+    for (usize physical  = kernel->image_start; physical < kernel->image_end;
+         physical       += (usize)SV39_PAGE_4K) {
         Sv39Translation removed;
         if (!sv39_unmap(&space->address_space, (u64)physical, &removed) ||
             removed.physical_address != physical ||
@@ -495,9 +495,9 @@ boot_vm_retire_identity(BootVmSpace* space, const BootVmKernelLayout* kernel)
 }
 
 bool
-boot_vm_validate_retired(const BootVmSpace* space,
+boot_vm_validate_retired(const BootVmSpace*        space,
                          const BootVmKernelLayout* kernel,
-                         const BootVmPlatform* platform)
+                         const BootVmPlatform*     platform)
 {
     if (space == NULL || space->cookie != BOOT_VM_COOKIE ||
         space->identity_pages != 0 || !kernel_layout_is_valid(kernel) ||
@@ -512,12 +512,12 @@ boot_vm_validate_retired(const BootVmSpace* space,
         !validate_mmio(&space->address_space, platform))
         return false;
 
-    for (usize physical = kernel->image_start; physical < kernel->image_end;
-         physical += (usize)SV39_PAGE_4K) {
-        const u64 flags = kernel_section_flags(kernel, physical);
-        const u64 offset = (u64)(physical - kernel->image_start);
-        u64 high_virtual;
-        u64 direct_virtual;
+    for (usize physical  = kernel->image_start; physical < kernel->image_end;
+         physical       += (usize)SV39_PAGE_4K) {
+        const u64       flags  = kernel_section_flags(kernel, physical);
+        const u64       offset = (u64)(physical - kernel->image_start);
+        u64             high_virtual;
+        u64             direct_virtual;
         Sv39Translation missing;
         if (flags == 0 ||
             !add_u64(VM_LAYOUT_KERNEL_BASE, offset, &high_virtual) ||
@@ -539,9 +539,9 @@ boot_vm_validate_retired(const BootVmSpace* space,
 }
 
 bool
-boot_vm_build(BootVmSpace* space,
+boot_vm_build(BootVmSpace*              space,
               const BootVmKernelLayout* kernel,
-              const BootVmPlatform* platform)
+              const BootVmPlatform*     platform)
 {
     if (space == NULL || space->cookie != 0 ||
         !kernel_layout_is_valid(kernel) || !platform_mmio_is_valid(platform) ||
@@ -564,7 +564,7 @@ boot_vm_build(BootVmSpace* space,
         space->identity_pages =
             (u64)(kernel->image_end - kernel->image_start) / SV39_PAGE_4K;
         space->kernel_pages = space->identity_pages;
-        success = map_direct_ram(&space->address_space,
+        success             = map_direct_ram(&space->address_space,
                                  kernel,
                                  &memory,
                                  &space->direct_map_pages,
@@ -603,13 +603,13 @@ boot_vm_get_info(const BootVmSpace* space, BootVmInfo* out)
     if (!sv39_get_info(&space->address_space, &page_tables))
         return false;
     *out = (BootVmInfo){
-        .identity_pages = space->identity_pages,
-        .kernel_pages = space->kernel_pages,
+        .identity_pages   = space->identity_pages,
+        .kernel_pages     = space->kernel_pages,
         .direct_map_pages = space->direct_map_pages,
-        .mmio_pages = space->mmio_pages,
-        .ram_regions = space->ram_regions,
+        .mmio_pages       = space->mmio_pages,
+        .ram_regions      = space->ram_regions,
         .page_table_pages = page_tables.table_pages,
-        .leaf_entries = page_tables.leaf_entries,
+        .leaf_entries     = page_tables.leaf_entries,
     };
     return true;
 }

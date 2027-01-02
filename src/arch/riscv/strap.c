@@ -70,10 +70,10 @@ arch_s_trap_task_context_invalidate(ArchSTrapTaskContext* context)
 
 bool
 arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
-                                    usize entry_pc,
-                                    usize stack_top,
-                                    usize argument,
-                                    usize return_trampoline)
+                                    usize                 entry_pc,
+                                    usize                 stack_top,
+                                    usize                 argument,
+                                    usize                 return_trampoline)
 {
     if (!is_context_aligned(context))
         return false;
@@ -86,14 +86,14 @@ arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
 
     for (size_t i = 0; i < 32U; ++i)
         context->frame.x[i] = 0U;
-    context->frame.x[1] = (u64)return_trampoline;
-    context->frame.x[2] = (u64)stack_top;
-    context->frame.x[10] = (u64)argument;
-    context->frame.sepc = (u64)entry_pc;
+    context->frame.x[1]    = (u64)return_trampoline;
+    context->frame.x[2]    = (u64)stack_top;
+    context->frame.x[10]   = (u64)argument;
+    context->frame.sepc    = (u64)entry_pc;
     context->frame.sstatus = ARCH_S_INITIAL_STATUS;
-    context->frame.scause = 0U;
-    context->frame.stval = 0U;
-    context->valid = true;
+    context->frame.scause  = 0U;
+    context->frame.stval   = 0U;
+    context->valid         = true;
     return true;
 }
 
@@ -104,15 +104,15 @@ arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
     if (!is_context_aligned(context) || !is_frame_aligned(frame))
         return false;
 
-    context->valid = false;
+    context->valid      = false;
     context->frame.x[0] = 0U;
     for (size_t i = 1; i < 32U; ++i)
         context->frame.x[i] = frame->x[i];
-    context->frame.sepc = frame->sepc;
+    context->frame.sepc    = frame->sepc;
     context->frame.sstatus = frame->sstatus;
-    context->frame.scause = frame->scause;
-    context->frame.stval = frame->stval;
-    context->valid = true;
+    context->frame.scause  = frame->scause;
+    context->frame.stval   = frame->stval;
+    context->valid         = true;
     return true;
 }
 

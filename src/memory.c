@@ -13,20 +13,20 @@
  */
 
 enum {
-    FDT_MAGIC = 0xd00dfeedU,
+    FDT_MAGIC      = 0xd00dfeedU,
     FDT_BEGIN_NODE = 1U,
-    FDT_END_NODE = 2U,
-    FDT_PROP = 3U,
-    FDT_NOP = 4U,
-    FDT_END = 9U,
-    FDT_MAX_DEPTH = 32,
+    FDT_END_NODE   = 2U,
+    FDT_PROP       = 3U,
+    FDT_NOP        = 4U,
+    FDT_END        = 9U,
+    FDT_MAX_DEPTH  = 32,
     FDT_MAX_RANGES = 32,
     /* 32 RAM banks split by 32 no-map carveouts can yield at most 1056 runs. */
     FDT_MAX_RAM_REGIONS = FDT_MAX_RANGES * (FDT_MAX_RANGES + 1),
-    FDT_HEADER_SIZE = 40,
-    FDT_MAX_TOTAL_SIZE = 2U * 1024U * 1024U,
-    MAX_PHYS_PAGES = 1024U * 1024U,
-    BITMAP_BYTES = MAX_PHYS_PAGES / 8U,
+    FDT_HEADER_SIZE     = 40,
+    FDT_MAX_TOTAL_SIZE  = 2U * 1024U * 1024U,
+    MAX_PHYS_PAGES      = 1024U * 1024U,
+    BITMAP_BYTES        = MAX_PHYS_PAGES / 8U,
 };
 
 #define FDT_MEMORY_STRING          "memory"
@@ -35,21 +35,21 @@ enum {
 
 _Static_assert((MAX_PHYS_PAGES % 8U) == 0, "bitmap must be byte aligned");
 
-static u8 usable_bitmap[BITMAP_BYTES];
-static u8 allocated_bitmap[BITMAP_BYTES];
-static usize phys_base;
-static usize phys_limit;
-static size_t scan_hint;
-static u64 managed_pages;
-static u64 free_pages;
-static MemoryInfo memory_info;
-static MemoryRange ram_regions[FDT_MAX_RAM_REGIONS];
-static size_t ram_region_count;
+static u8                usable_bitmap[BITMAP_BYTES];
+static u8                allocated_bitmap[BITMAP_BYTES];
+static usize             phys_base;
+static usize             phys_limit;
+static size_t            scan_hint;
+static u64               managed_pages;
+static u64               free_pages;
+static MemoryInfo        memory_info;
+static MemoryRange       ram_regions[FDT_MAX_RAM_REGIONS];
+static size_t            ram_region_count;
 static MemoryReservation firmware_reservations[FDT_MAX_RANGES];
-static size_t firmware_reservation_count;
-static bool allocator_ready;
-static bool direct_map_active;
-static MemoryInitError last_init_error = MEMORY_INIT_OK;
+static size_t            firmware_reservation_count;
+static bool              allocator_ready;
+static bool              direct_map_active;
+static MemoryInitError   last_init_error = MEMORY_INIT_OK;
 
 typedef struct {
     u64 start;
@@ -58,29 +58,29 @@ typedef struct {
 
 typedef struct {
     const u8* blob;
-    u32 total_size;
-    u32 version;
-    u32 structure_offset;
-    u32 structure_size;
-    u32 strings_offset;
-    u32 strings_size;
+    u32       total_size;
+    u32       version;
+    u32       structure_offset;
+    u32       structure_size;
+    u32       strings_offset;
+    u32       strings_size;
 } FdtView;
 
 typedef struct {
-    bool is_memory;
-    bool is_reserved_parent;
-    bool in_reserved_memory;
-    bool disabled;
-    bool reserved_ranges_seen;
-    bool no_map;
-    bool reusable;
-    bool reserved_size_seen;
-    u8 reg_address_cells;
-    u8 reg_size_cells;
-    u8 child_address_cells;
-    u8 child_size_cells;
+    bool      is_memory;
+    bool      is_reserved_parent;
+    bool      in_reserved_memory;
+    bool      disabled;
+    bool      reserved_ranges_seen;
+    bool      no_map;
+    bool      reusable;
+    bool      reserved_size_seen;
+    u8        reg_address_cells;
+    u8        reg_size_cells;
+    u8        child_address_cells;
+    u8        child_size_cells;
     const u8* reg;
-    u32 reg_length;
+    u32       reg_length;
 } FdtNode;
 
 typedef struct {
@@ -88,13 +88,13 @@ typedef struct {
     PhysRange reserved[FDT_MAX_RANGES];
     PhysRange firmware_reserved[FDT_MAX_RANGES];
     PhysRange no_map[FDT_MAX_RANGES];
-    size_t memory_count;
-    size_t reserved_count;
-    size_t firmware_reserved_count;
-    size_t no_map_count;
-    size_t reserved_memory_region_count;
-    size_t reserved_memory_no_map_count;
-    bool reserved_memory_node_seen;
+    size_t    memory_count;
+    size_t    reserved_count;
+    size_t    firmware_reserved_count;
+    size_t    no_map_count;
+    size_t    reserved_memory_region_count;
+    size_t    reserved_memory_no_map_count;
+    bool      reserved_memory_node_seen;
 } FdtRanges;
 
 static u32
@@ -141,18 +141,18 @@ fdt_view_init(const void* blob_pointer, FdtView* view)
     const u8* blob = blob_pointer;
     if (UINTPTR_MAX - address < FDT_HEADER_SIZE || read_be32(blob) != FDT_MAGIC)
         return false;
-    const u32 total = read_be32(blob + 4);
-    const u32 struct_offset = read_be32(blob + 8);
-    const u32 strings_offset = read_be32(blob + 12);
-    const u32 reserve_offset = read_be32(blob + 16);
-    const u32 version = read_be32(blob + 20);
+    const u32 total                   = read_be32(blob + 4);
+    const u32 struct_offset           = read_be32(blob + 8);
+    const u32 strings_offset          = read_be32(blob + 12);
+    const u32 reserve_offset          = read_be32(blob + 16);
+    const u32 version                 = read_be32(blob + 20);
     const u32 last_compatible_version = read_be32(blob + 24);
-    const u32 strings_size = read_be32(blob + 32);
-    const u32 struct_size = version >= 17U ?
-                                read_be32(blob + 36) :
-                                (strings_offset >= struct_offset ?
-                                     strings_offset - struct_offset :
-                                     0U);
+    const u32 strings_size            = read_be32(blob + 32);
+    const u32 struct_size             = version >= 17U ?
+                                            read_be32(blob + 36) :
+                                            (strings_offset >= struct_offset ?
+                                                 strings_offset - struct_offset :
+                                                 0U);
 
     if (total < FDT_HEADER_SIZE || total > FDT_MAX_TOTAL_SIZE ||
         UINTPTR_MAX - address < total || version < 16U ||
@@ -168,13 +168,13 @@ fdt_view_init(const void* blob_pointer, FdtView* view)
     if ((reserve_offset & 7U) != 0 || reserve_offset > total - 16U)
         return false;
 
-    view->blob = blob;
-    view->total_size = total;
-    view->version = version;
+    view->blob             = blob;
+    view->total_size       = total;
+    view->version          = version;
     view->structure_offset = struct_offset;
-    view->structure_size = struct_size;
-    view->strings_offset = strings_offset;
-    view->strings_size = strings_size;
+    view->structure_size   = struct_size;
+    view->strings_offset   = strings_offset;
+    view->strings_size     = strings_size;
     return true;
 }
 
@@ -185,8 +185,8 @@ fdt_property_name(const FdtView* view, u32 name_offset, const char** name_out)
         return false;
     const char* name =
         (const char*)(view->blob + view->strings_offset + name_offset);
-    const u32 remaining = view->strings_size - name_offset;
-    bool terminated = false;
+    const u32 remaining  = view->strings_size - name_offset;
+    bool      terminated = false;
     for (u32 i = 0; i < remaining; ++i) {
         if (name[i] == '\0') {
             terminated = true;
@@ -224,12 +224,12 @@ cstring_equals(const char* value, const char* expected)
 }
 
 static bool
-parse_reg_property(const u8* reg,
-                   u32 length,
-                   u8 address_cells,
-                   u8 size_cells,
+parse_reg_property(const u8*  reg,
+                   u32        length,
+                   u8         address_cells,
+                   u8         size_cells,
                    PhysRange* ranges,
-                   size_t* count)
+                   size_t*    count)
 {
     if (reg == NULL || address_cells == 0 || address_cells > 2U ||
         size_cells == 0 || size_cells > 2U)
@@ -241,7 +241,7 @@ parse_reg_property(const u8* reg,
 
     for (u32 offset = 0; offset < length; offset += tuple_bytes) {
         u64 start = 0;
-        u64 size = 0;
+        u64 size  = 0;
         for (u8 i = 0; i < address_cells; ++i)
             start = (start << 32) | read_be32(reg + offset + (u32)i * 4U);
         const u32 size_offset = offset + (u32)address_cells * 4U;
@@ -256,16 +256,16 @@ parse_reg_property(const u8* reg,
 static bool
 parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
 {
-    FdtNode nodes[FDT_MAX_DEPTH];
-    size_t depth = 0;
-    bool root_seen = false;
-    bool ended = false;
-    u32 offset = view->structure_offset;
+    FdtNode   nodes[FDT_MAX_DEPTH];
+    size_t    depth         = 0;
+    bool      root_seen     = false;
+    bool      ended         = false;
+    u32       offset        = view->structure_offset;
     const u32 structure_end = view->structure_offset + view->structure_size;
 
     while (offset <= structure_end && structure_end - offset >= 4U) {
-        const u32 token = read_be32(view->blob + offset);
-        offset += 4U;
+        const u32 token  = read_be32(view->blob + offset);
+        offset          += 4U;
 
         if (token == FDT_BEGIN_NODE) {
             if (depth >= FDT_MAX_DEPTH)
@@ -277,7 +277,7 @@ parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
                 return false;
             const u32 name_length = offset - name_start;
             ++offset;
-            offset = (offset + 3U) & ~UINT32_C(3);
+            offset = (offset + 3U) & ~u32_c(3);
             if (offset > structure_end)
                 return false;
 
@@ -285,16 +285,16 @@ parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
             if (depth == 0) {
                 if (root_seen || name_length != 0)
                     return false;
-                root_seen = true;
+                root_seen                = true;
                 node.child_address_cells = 2;
-                node.child_size_cells = 1;
+                node.child_size_cells    = 1;
             } else {
-                const FdtNode* parent = &nodes[depth - 1U];
-                node.reg_address_cells = parent->child_address_cells;
-                node.reg_size_cells = parent->child_size_cells;
+                const FdtNode* parent    = &nodes[depth - 1U];
+                node.reg_address_cells   = parent->child_address_cells;
+                node.reg_size_cells      = parent->child_size_cells;
                 node.child_address_cells = node.reg_address_cells;
-                node.child_size_cells = node.reg_size_cells;
-                node.in_reserved_memory = parent->in_reserved_memory ||
+                node.child_size_cells    = node.reg_size_cells;
+                node.in_reserved_memory  = parent->in_reserved_memory ||
                                           parent->is_reserved_parent;
                 if (depth == 1U &&
                     name_length ==
@@ -366,12 +366,12 @@ parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
         } else if (token == FDT_PROP) {
             if (depth == 0 || structure_end - offset < 8U)
                 return false;
-            const u32 length = read_be32(view->blob + offset);
-            const u32 name_offset = read_be32(view->blob + offset + 4U);
-            offset += 8U;
+            const u32 length       = read_be32(view->blob + offset);
+            const u32 name_offset  = read_be32(view->blob + offset + 4U);
+            offset                += 8U;
             if (length > structure_end - offset)
                 return false;
-            const u8* value = view->blob + offset;
+            const u8*   value = view->blob + offset;
             const char* name;
             if (!fdt_property_name(view, name_offset, &name))
                 return false;
@@ -398,7 +398,7 @@ parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
                 node->disabled =
                     string_equals(value, length, FDT_STATUS_DISABLED);
             } else if (cstring_equals(name, "reg")) {
-                node->reg = value;
+                node->reg        = value;
                 node->reg_length = length;
             } else if (node->is_reserved_parent &&
                        cstring_equals(name, "ranges")) {
@@ -421,7 +421,7 @@ parse_fdt_structure(const FdtView* view, FdtRanges* ranges)
                 /* Dynamic reserved-memory allocation is not implemented. */
                 node->reserved_size_seen = true;
             }
-            offset += (length + 3U) & ~UINT32_C(3);
+            offset += (length + 3U) & ~u32_c(3);
             if (offset > structure_end)
                 return false;
         } else if (token == FDT_NOP) {
@@ -444,15 +444,15 @@ static bool
 parse_fdt_reservations(const FdtView* view, FdtRanges* ranges)
 {
     const u32 reserve_offset = read_be32(view->blob + 16U);
-    u32 offset = reserve_offset;
+    u32       offset         = reserve_offset;
     /* The reservation map must end before the structure block begins. */
     const u32 maximum = view->structure_offset;
     for (size_t entry = 0; entry < FDT_MAX_RANGES; ++entry) {
         if (offset > maximum || maximum - offset < 16U)
             return false;
-        const u64 start = read_be64(view->blob + offset);
-        const u64 size = read_be64(view->blob + offset + 8U);
-        offset += 16U;
+        const u64 start  = read_be64(view->blob + offset);
+        const u64 size   = read_be64(view->blob + offset + 8U);
+        offset          += 16U;
         if (start == 0 && size == 0)
             return true;
         if (!range_append(ranges->reserved,
@@ -490,7 +490,7 @@ prepare_ram_regions(const FdtRanges* ranges)
     ram_region_count = 0;
 
     for (size_t i = 0; i < ranges->memory_count; ++i) {
-        u64 raw_end;
+        u64   raw_end;
         usize base;
         if (!add_u64(ranges->memory[i].start,
                      ranges->memory[i].size,
@@ -527,7 +527,7 @@ prepare_ram_regions(const FdtRanges* ranges)
     /* no-map reservations must be absent from the ordinary RAM direct map. */
     for (size_t hole_index = 0; hole_index < ranges->no_map_count;
          ++hole_index) {
-        u64 raw_end;
+        u64   raw_end;
         usize hole_end;
         if (!add_u64(ranges->no_map[hole_index].start,
                      ranges->no_map[hole_index].size,
@@ -569,9 +569,9 @@ prepare_ram_regions(const FdtRanges* ranges)
                  --move)
                 ram_regions[move] = ram_regions[move - 1U];
             ram_regions[region_index].limit = hole_start;
-            ram_regions[region_index + 1U] = (MemoryRange){
-                .base = hole_end,
-                .limit = current.limit,
+            ram_regions[region_index + 1U]  = (MemoryRange){
+                 .base  = hole_end,
+                 .limit = current.limit,
             };
             ++ram_region_count;
             region_index += 2U;
@@ -602,7 +602,7 @@ bitmap_clear(u8* bitmap, size_t index)
 static void
 mark_range_usable(const PhysRange* range)
 {
-    u64 raw_end;
+    u64   raw_end;
     usize start;
     usize end;
     if (!add_u64(range->start, range->size, &raw_end) ||
@@ -617,7 +617,7 @@ mark_range_usable(const PhysRange* range)
         return;
 
     size_t first = (size_t)((start - phys_base) / PAGE_SIZE);
-    size_t last = (size_t)((end - phys_base) / PAGE_SIZE);
+    size_t last  = (size_t)((end - phys_base) / PAGE_SIZE);
     for (size_t page = first; page < last; ++page)
         bitmap_set(usable_bitmap, page);
 }
@@ -625,7 +625,7 @@ mark_range_usable(const PhysRange* range)
 static void
 mark_range_reserved(const PhysRange* range)
 {
-    u64 raw_end;
+    u64   raw_end;
     usize end;
     if (!add_u64(range->start, range->size, &raw_end) ||
         !align_up_page(raw_end, &end))
@@ -639,7 +639,7 @@ mark_range_reserved(const PhysRange* range)
         return;
 
     size_t first = (size_t)((start - phys_base) / PAGE_SIZE);
-    size_t last = (size_t)((end - phys_base) / PAGE_SIZE);
+    size_t last  = (size_t)((end - phys_base) / PAGE_SIZE);
     for (size_t page = first; page < last; ++page)
         bitmap_clear(usable_bitmap, page);
 }
@@ -647,17 +647,17 @@ mark_range_reserved(const PhysRange* range)
 bool
 memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
 {
-    allocator_ready = false;
-    direct_map_active = false;
-    memory_info = (MemoryInfo){ 0 };
-    ram_region_count = 0;
+    allocator_ready            = false;
+    direct_map_active          = false;
+    memory_info                = (MemoryInfo){ 0 };
+    ram_region_count           = 0;
     firmware_reservation_count = 0;
-    managed_pages = 0;
-    free_pages = 0;
-    scan_hint = 0;
-    last_init_error = MEMORY_INIT_OK;
+    managed_pages              = 0;
+    free_pages                 = 0;
+    scan_hint                  = 0;
+    last_init_error            = MEMORY_INIT_OK;
 
-    FdtView view;
+    FdtView   view;
     FdtRanges ranges = { 0 };
     /* The boot ABI supplies a physical DTB address; paging is not active yet,
    * so this one early-boot read intentionally uses the identity mapping.
@@ -684,8 +684,8 @@ memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
         return false;
     }
 
-    u64 minimum = UINT64_MAX;
-    u64 maximum = 0;
+    u64 minimum   = UINT64_MAX;
+    u64 maximum   = 0;
     u64 ram_bytes = 0;
     for (size_t i = 0; i < ranges.memory_count; ++i) {
         u64 end;
@@ -705,7 +705,7 @@ memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
     }
 
     const usize base = align_down_page(minimum);
-    usize limit;
+    usize       limit;
     if (!align_up_page(maximum, &limit) || limit <= base) {
         last_init_error = MEMORY_INIT_BAD_RAM_RANGE;
         return false;
@@ -715,10 +715,10 @@ memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
         return false;
     }
 
-    phys_base = base;
+    phys_base  = base;
     phys_limit = limit;
     for (size_t i = 0; i < BITMAP_BYTES; ++i) {
-        usable_bitmap[i] = 0;
+        usable_bitmap[i]    = 0;
         allocated_bitmap[i] = 0;
     }
 
@@ -727,11 +727,11 @@ memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
 
     const PhysRange kernel_range = {
         .start = kernel_begin,
-        .size = (u64)(kernel_end - kernel_begin),
+        .size  = (u64)(kernel_end - kernel_begin),
     };
     const PhysRange fdt_range = {
         .start = fdt_physical_address,
-        .size = view.total_size,
+        .size  = view.total_size,
     };
     mark_range_reserved(&kernel_range);
     mark_range_reserved(&fdt_range);
@@ -794,21 +794,21 @@ memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end)
     }
 
     firmware_reservation_count = ranges.firmware_reserved_count;
-    memory_info = (MemoryInfo){
-        .physical_base = phys_base,
-        .physical_limit = phys_limit,
-        .ram_bytes = ram_bytes,
-        .managed_pages = managed_pages,
-        .free_pages = free_pages,
-        .memory_banks = (u32)ranges.memory_count,
-        .reserved_regions =
+    memory_info                = (MemoryInfo){
+                       .physical_base  = phys_base,
+                       .physical_limit = phys_limit,
+                       .ram_bytes      = ram_bytes,
+                       .managed_pages  = managed_pages,
+                       .free_pages     = free_pages,
+                       .memory_banks   = (u32)ranges.memory_count,
+                       .reserved_regions =
             (u32)ranges.reserved_count + 2U + (zero_page_reserved ? 1U : 0U),
-        .fdt_reserved_memory_regions = (u32)ranges.reserved_memory_region_count,
-        .fdt_reserved_memory_ram_regions = (u32)firmware_reserved_ram_regions,
-        .fdt_reserved_memory_no_map_regions =
+                       .fdt_reserved_memory_regions = (u32)ranges.reserved_memory_region_count,
+                       .fdt_reserved_memory_ram_regions = (u32)firmware_reserved_ram_regions,
+                       .fdt_reserved_memory_no_map_regions =
             (u32)ranges.reserved_memory_no_map_count,
-        .fdt_reserved_memory_present = ranges.reserved_memory_node_seen,
-        .fdt_size = view.total_size,
+                       .fdt_reserved_memory_present = ranges.reserved_memory_node_seen,
+                       .fdt_size                    = view.total_size,
     };
     allocator_ready = true;
     return true;
@@ -863,7 +863,7 @@ memory_direct_map_activate(void)
         return false;
     for (size_t i = 0; i < ram_region_count; ++i) {
         const u64 offset = (u64)(ram_regions[i].base - phys_base);
-        const u64 size = (u64)(ram_regions[i].limit - ram_regions[i].base);
+        const u64 size   = (u64)(ram_regions[i].limit - ram_regions[i].base);
         if (offset >= VM_LAYOUT_DIRECT_MAP_SIZE ||
             size > VM_LAYOUT_DIRECT_MAP_SIZE - offset)
             return false;
@@ -887,7 +887,7 @@ memory_page_alloc_contiguous(size_t requested_pages)
     const size_t page_count = (size_t)((phys_limit - phys_base) / PAGE_SIZE);
     if (requested_pages > page_count)
         return 0;
-    size_t found = SIZE_MAX;
+    size_t       found     = SIZE_MAX;
     const size_t starts[2] = { scan_hint, 0 };
     const size_t limits[2] = { page_count, scan_hint };
     for (size_t pass = 0; pass < 2U && found == SIZE_MAX; ++pass) {
@@ -914,7 +914,7 @@ memory_page_alloc_contiguous(size_t requested_pages)
     for (size_t i = 0; i < requested_pages; ++i) {
         const size_t index = found + i;
         bitmap_set(allocated_bitmap, index);
-        const usize address = phys_base + (usize)index * PAGE_SIZE;
+        const usize   address = phys_base + (usize)index * PAGE_SIZE;
         volatile u64* words =
             (volatile u64*)memory_phys_to_virt(address, (size_t)PAGE_SIZE);
         if (words == NULL) {
@@ -927,7 +927,7 @@ memory_page_alloc_contiguous(size_t requested_pages)
             words[word] = 0;
     }
     free_pages -= requested_pages;
-    scan_hint = (found + requested_pages) % page_count;
+    scan_hint   = (found + requested_pages) % page_count;
     return phys_base + (usize)found * PAGE_SIZE;
 }
 
@@ -973,7 +973,7 @@ memory_get_info(MemoryInfo* out)
 {
     if (!allocator_ready || out == NULL)
         return false;
-    *out = memory_info;
+    *out            = memory_info;
     out->free_pages = free_pages;
     return true;
 }
@@ -1013,8 +1013,8 @@ memory_selftest(void)
 {
     if (!allocator_ready)
         return false;
-    const u64 before = free_pages;
-    const usize first = memory_page_alloc();
+    const u64   before = free_pages;
+    const usize first  = memory_page_alloc();
     if (first == 0)
         return false;
     const usize second = memory_page_alloc();
@@ -1043,16 +1043,16 @@ memory_selftest(void)
         if (first_words[i] != 0 || second_words[i] != 0)
             zeroed = false;
     }
-    ((volatile u64*)first_words)[0] = UINT64_C(0x504147454652414d);
-    ((volatile u64*)second_words)[0] = UINT64_C(0x5a434c504f534d45);
-    const bool contents_ok = first_words[0] == UINT64_C(0x504147454652414d) &&
-                             second_words[0] == UINT64_C(0x5a434c504f534d45);
+    ((volatile u64*)first_words)[0]  = u64_c(0x504147454652414d);
+    ((volatile u64*)second_words)[0] = u64_c(0x5a434c504f534d45);
+    const bool contents_ok = first_words[0] == u64_c(0x504147454652414d) &&
+                             second_words[0] == u64_c(0x5a434c504f534d45);
 
-    const bool first_freed = memory_page_free(first);
-    const bool second_freed = memory_page_free(second);
-    const bool double_free_rejected = !memory_page_free(first);
-    const bool unaligned_rejected = !memory_page_free(first + 8U);
-    const usize run = memory_page_alloc_contiguous(2U);
+    const bool  first_freed          = memory_page_free(first);
+    const bool  second_freed         = memory_page_free(second);
+    const bool  double_free_rejected = !memory_page_free(first);
+    const bool  unaligned_rejected   = !memory_page_free(first + 8U);
+    const usize run                  = memory_page_alloc_contiguous(2U);
     const bool contiguous_ok = run != 0 && memory_page_free_contiguous(run, 2U);
     return zeroed && contents_ok && first_freed && second_freed &&
            double_free_rejected && unaligned_rejected && contiguous_ok &&

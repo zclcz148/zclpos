@@ -12,14 +12,14 @@
  */
 typedef struct {
     usize physical_base;
-    u64 virtual_offset;
-    u64 size;
-    u64 page_size;
+    u64   virtual_offset;
+    u64   size;
+    u64   page_size;
 } BootVmMmioRegion;
 
 typedef struct BootVmPlatform {
     const BootVmMmioRegion* mmio_regions;
-    size_t mmio_region_count;
+    size_t                  mmio_region_count;
 } BootVmPlatform;
 
 typedef struct {
@@ -37,20 +37,20 @@ typedef struct {
 
 typedef struct {
     Sv39AddressSpace address_space;
-    u64 cookie;
-    u64 identity_pages;
-    u64 kernel_pages;
-    u64 direct_map_pages;
-    u64 mmio_pages;
-    u32 ram_regions;
+    u64              cookie;
+    u64              identity_pages;
+    u64              kernel_pages;
+    u64              direct_map_pages;
+    u64              mmio_pages;
+    u32              ram_regions;
 } BootVmSpace;
 
 typedef struct {
-    u64 identity_pages;
-    u64 kernel_pages;
-    u64 direct_map_pages;
-    u64 mmio_pages;
-    u32 ram_regions;
+    u64    identity_pages;
+    u64    kernel_pages;
+    u64    direct_map_pages;
+    u64    mmio_pages;
+    u32    ram_regions;
     size_t page_table_pages;
     size_t leaf_entries;
 } BootVmInfo;
@@ -62,9 +62,9 @@ typedef struct {
  * The direct-map base represents memory.physical_base, not physical address 0:
  * VA = VM_LAYOUT_DIRECT_MAP_BASE + (PA - physical_base).
  */
-bool boot_vm_build(BootVmSpace* space,
+bool boot_vm_build(BootVmSpace*              space,
                    const BootVmKernelLayout* kernel,
-                   const BootVmPlatform* platform);
+                   const BootVmPlatform*     platform);
 bool boot_vm_destroy(BootVmSpace* space);
 
 /* Retire the low identity aliases. The S-mode runtime must call this only
@@ -73,18 +73,18 @@ bool boot_vm_destroy(BootVmSpace* space);
  * SFENCE.VMA before using the retired address range. Empty tables are
  * reclaimed.
  */
-bool boot_vm_retire_identity(BootVmSpace* space,
+bool boot_vm_retire_identity(BootVmSpace*              space,
                              const BootVmKernelLayout* kernel);
 
 /* Validate the post-retirement topology: no low image aliases remain, while
  * high-half kernel and RAM direct-map aliases remain intact.
  */
-bool boot_vm_validate_retired(const BootVmSpace* space,
+bool boot_vm_validate_retired(const BootVmSpace*        space,
                               const BootVmKernelLayout* kernel,
-                              const BootVmPlatform* platform);
-bool boot_vm_validate(const BootVmSpace* space,
+                              const BootVmPlatform*     platform);
+bool boot_vm_validate(const BootVmSpace*        space,
                       const BootVmKernelLayout* kernel,
-                      const BootVmPlatform* platform);
+                      const BootVmPlatform*     platform);
 bool boot_vm_get_info(const BootVmSpace* space, BootVmInfo* out);
 
 #endif

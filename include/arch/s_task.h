@@ -33,21 +33,21 @@ typedef enum {
  */
 typedef struct ArchSTask {
     ArchSTrapTaskContext context;
-    usize stack_base;
-    size_t stack_size;
-    ArchSTaskState state;
-    struct ArchSTask* next;
+    usize                stack_base;
+    size_t               stack_size;
+    ArchSTaskState       state;
+    struct ArchSTask*    next;
     /* Saturating runtime diagnostics; updated only with SIE disabled. */
-    u64 dispatch_count;
-    u64 runtime_ticks;
-    u64 max_run_ticks;
-    u64 run_start_time;
-    bool run_time_valid;
+    u64    dispatch_count;
+    u64    runtime_ticks;
+    u64    max_run_ticks;
+    u64    run_start_time;
+    bool   run_time_valid;
     size_t scheduler_id;
     /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
     size_t mutexes_held;
     /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
-    ArchSWaitQueue* wait_queue;
+    ArchSWaitQueue*   wait_queue;
     struct ArchSTask* wait_next;
 } ArchSTask;
 
@@ -55,8 +55,8 @@ typedef struct ArchSTask {
 struct ArchSWaitQueue {
     ArchSTask* head;
     ArchSTask* tail;
-    size_t waiter_count;
-    u64 magic;
+    size_t     waiter_count;
+    u64        magic;
 };
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
@@ -64,18 +64,18 @@ _Static_assert(offsetof(ArchSTask, context) == 0U,
 _Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
                "S-mode task control block must preserve frame alignment");
 
-#define ARCH_S_TASK_TRAP_MAGIC           UINT64_C(0x5a434c50) /* "ZCLP" */
-#define ARCH_S_TASK_SYSCALL_YIELD        UINT64_C(0) /* a6 */
-#define ARCH_S_TASK_SYSCALL_EXIT         UINT64_C(1) /* a6 */
-#define ARCH_S_TASK_SYSCALL_JOB_COMPLETE UINT64_C(2) /* a6 */
-#define ARCH_S_TASK_SYSCALL_BLOCK        UINT64_C(3) /* a6 */
+#define ARCH_S_TASK_TRAP_MAGIC           u64_c(0x5a434c50) /* "ZCLP" */
+#define ARCH_S_TASK_SYSCALL_YIELD        u64_c(0) /* a6 */
+#define ARCH_S_TASK_SYSCALL_EXIT         u64_c(1) /* a6 */
+#define ARCH_S_TASK_SYSCALL_JOB_COMPLETE u64_c(2) /* a6 */
+#define ARCH_S_TASK_SYSCALL_BLOCK        u64_c(3) /* a6 */
 
 /* Initialize caller-owned task storage with a supplied stack and entry. */
-bool arch_s_task_init(ArchSTask* task,
-                      void* stack,
-                      size_t stack_size,
+bool arch_s_task_init(ArchSTask*     task,
+                      void*          stack,
+                      size_t         stack_size,
                       ArchSTaskEntry entry,
-                      void* argument);
+                      void*          argument);
 
 /*
  * Initialize the single-hart scheduler before adding any tasks. Before start,
@@ -88,8 +88,8 @@ bool arch_s_scheduler_init(void);
 bool arch_s_scheduler_enable_edf(u64 capacity_permille, u64 period_max);
 bool arch_s_task_set_reservation(ArchSTask* task, u64 period, u64 budget);
 bool arch_s_scheduler_get_reservation(const ArchSTask* task,
-                                      RtReservation* reservation_out);
-u64 arch_s_scheduler_edf_utilization_permille(void);
+                                      RtReservation*   reservation_out);
+u64  arch_s_scheduler_edf_utilization_permille(void);
 
 /* Complete the current periodic job without destroying its saved context. */
 void arch_s_task_job_complete(void);
@@ -100,7 +100,7 @@ void arch_s_task_job_complete(void);
  * is rejected, and storage must remain alive until waiter_count returns to
  * zero.
  */
-bool arch_s_wait_queue_init(ArchSWaitQueue* queue);
+bool   arch_s_wait_queue_init(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue);
 
 /*
@@ -110,7 +110,7 @@ size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue);
  * avoid a lost wakeup; restore the saved interrupt state after this returns.
  * Wake-one/all make tasks READY; call arch_s_task_yield() to reschedule early.
  */
-void arch_s_task_block(ArchSWaitQueue* queue);
+void   arch_s_task_block(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_wake_one(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_wake_all(ArchSWaitQueue* queue);
 

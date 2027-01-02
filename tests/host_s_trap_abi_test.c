@@ -6,12 +6,12 @@
 int
 main(void)
 {
-    const usize entry = (usize)UINT64_C(0x80200000);
-    const usize stack_top = (usize)UINT64_C(0x80400000);
-    const usize argument = (usize)UINT64_C(0x1234);
-    const usize return_trampoline = (usize)UINT64_C(0x80201000);
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame live = { 0 };
-    ArchSTrapTaskContext task_context = { 0 };
+    const usize entry             = (usize)u64_c(0x80200000);
+    const usize stack_top         = (usize)u64_c(0x80400000);
+    const usize argument          = (usize)u64_c(0x1234);
+    const usize return_trampoline = (usize)u64_c(0x80201000);
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame live         = { 0 };
+    ArchSTrapTaskContext                                 task_context = { 0 };
 
     if (live.x[0] != 0U || sizeof(live) != ARCH_S_TRAP_FRAME_SIZE)
         return 1;
@@ -63,13 +63,13 @@ main(void)
                                              return_trampoline))
         return 8;
 
-    live.x[0] = UINT64_C(0xffffffffffffffff); /* x0 is normalized on save. */
-    live.x[1] = UINT64_C(0x1122334455667788);
-    live.x[2] = UINT64_C(0x80001000);
-    live.sepc = UINT64_C(0x80200000);
-    live.sstatus = UINT64_C(0x20);
-    live.scause = 5;
-    live.stval = UINT64_C(0xdeadbeef);
+    live.x[0]    = u64_c(0xffffffffffffffff); /* x0 is normalized on save. */
+    live.x[1]    = u64_c(0x1122334455667788);
+    live.x[2]    = u64_c(0x80001000);
+    live.sepc    = u64_c(0x80200000);
+    live.sstatus = u64_c(0x20);
+    live.scause  = 5;
+    live.stval   = u64_c(0xdeadbeef);
 
     if (!arch_s_trap_task_context_save(&task_context, &live))
         return 9;
@@ -84,7 +84,7 @@ main(void)
 
     /* Mutating the trap-stack frame must not mutate task-owned state. */
     live.x[1] = 0;
-    if (saved->x[1] != UINT64_C(0x1122334455667788))
+    if (saved->x[1] != u64_c(0x1122334455667788))
         return 12;
 
     arch_s_trap_task_context_invalidate(&task_context);
@@ -101,7 +101,7 @@ main(void)
     live.scause = 5;
     if (s_trap_handler(&live) != NULL)
         return 16;
-    live.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
+    live.scause = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5);
     if (s_trap_handler(&live) != NULL)
         return 17;
 

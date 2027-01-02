@@ -7,30 +7,30 @@
 #include "memory.h"
 #include "slab.h"
 
-#define HEAP_EXTENT_MAGIC    UINT64_C(0x5a434c4845415031)
+#define HEAP_EXTENT_MAGIC    u64_c(0x5a434c4845415031)
 #define HEAP_BLOCK_ALLOCATED ((size_t)1U)
 #define HEAP_FLAG_MASK       ((size_t)15U)
 #define HEAP_ALIGNMENT       ((size_t)16U)
 #define HEAP_MIN_PAYLOAD     ((size_t)16U)
 
 typedef struct HeapExtent HeapExtent;
-typedef struct HeapBlock HeapBlock;
+typedef struct HeapBlock  HeapBlock;
 
 struct __attribute__((aligned(16))) HeapBlock {
-    size_t size_flags;
-    size_t previous_size;
+    size_t      size_flags;
+    size_t      previous_size;
     HeapExtent* extent;
-    HeapBlock* free_previous;
-    HeapBlock* free_next;
+    HeapBlock*  free_previous;
+    HeapBlock*  free_next;
 };
 
 struct __attribute__((aligned(16))) HeapExtent {
-    u64 magic;
-    usize physical_base;
-    size_t page_count;
-    size_t total_size;
+    u64         magic;
+    usize       physical_base;
+    size_t      page_count;
+    size_t      total_size;
     HeapExtent* next;
-    HeapBlock* first_block;
+    HeapBlock*  first_block;
 };
 
 _Static_assert((sizeof(HeapBlock) & 15U) == 0, "heap block header alignment");
@@ -38,9 +38,9 @@ _Static_assert((sizeof(HeapExtent) & 15U) == 0, "heap extent header alignment");
 
 static HeapExtent* extent_list;
 static HeapExtent* root_extent;
-static HeapBlock* free_list;
-static HeapInfo heap_info;
-static bool heap_ready;
+static HeapBlock*  free_list;
+static HeapInfo    heap_info;
+static bool        heap_ready;
 
 static bool
 add_size(size_t a, size_t b, size_t* out)
@@ -83,14 +83,14 @@ free_list_remove(HeapBlock* block)
     if (block->free_next != NULL)
         block->free_next->free_previous = block->free_previous;
     block->free_previous = NULL;
-    block->free_next = NULL;
+    block->free_next     = NULL;
 }
 
 static void
 free_list_insert(HeapBlock* block)
 {
     block->free_previous = NULL;
-    block->free_next = free_list;
+    block->free_next     = free_list;
     if (free_list != NULL)
         free_list->free_previous = block;
     free_list = block;
@@ -100,7 +100,7 @@ static HeapExtent*
 find_extent_containing(usize address)
 {
     for (HeapExtent* extent = extent_list; extent != NULL;
-         extent = extent->next) {
+         extent             = extent->next) {
         const usize begin = (usize)extent;
         if (address >= begin && address - begin < extent->total_size)
             return extent;
@@ -124,48 +124,48 @@ extent_create(size_t requested_block_size)
     const usize base = memory_page_alloc_contiguous(pages);
     if (base == 0)
         return false;
-    const size_t total = pages * (size_t)PAGE_SIZE;
-    HeapExtent* extent = (HeapExtent*)memory_phys_to_virt(base, total);
+    const size_t total  = pages * (size_t)PAGE_SIZE;
+    HeapExtent*  extent = (HeapExtent*)memory_phys_to_virt(base, total);
     if (extent == NULL) {
         (void)memory_page_free_contiguous(base, pages);
         return false;
     }
-    extent->magic = HEAP_EXTENT_MAGIC;
+    extent->magic         = HEAP_EXTENT_MAGIC;
     extent->physical_base = base;
-    extent->page_count = pages;
-    extent->total_size = total;
-    extent->next = extent_list;
+    extent->page_count    = pages;
+    extent->total_size    = total;
+    extent->next          = extent_list;
 
-    const usize virtual_base = (usize)extent;
-    const usize first_address = virtual_base + sizeof(HeapExtent);
+    const usize virtual_base     = (usize)extent;
+    const usize first_address    = virtual_base + sizeof(HeapExtent);
     const usize sentinel_address = virtual_base + total - sizeof(HeapBlock);
     if (sentinel_address <= first_address + sizeof(HeapBlock)) {
         (void)memory_page_free_contiguous(base, pages);
         return false;
     }
 
-    HeapBlock* first = (HeapBlock*)first_address;
+    HeapBlock*   first     = (HeapBlock*)first_address;
     const size_t available = (size_t)(sentinel_address - first_address);
-    first->size_flags = available;
-    first->previous_size = 0;
-    first->extent = extent;
-    first->free_previous = NULL;
-    first->free_next = NULL;
+    first->size_flags      = available;
+    first->previous_size   = 0;
+    first->extent          = extent;
+    first->free_previous   = NULL;
+    first->free_next       = NULL;
 
-    HeapBlock* sentinel = (HeapBlock*)sentinel_address;
-    sentinel->size_flags = HEAP_BLOCK_ALLOCATED;
+    HeapBlock* sentinel     = (HeapBlock*)sentinel_address;
+    sentinel->size_flags    = HEAP_BLOCK_ALLOCATED;
     sentinel->previous_size = available;
-    sentinel->extent = extent;
+    sentinel->extent        = extent;
     sentinel->free_previous = NULL;
-    sentinel->free_next = NULL;
+    sentinel->free_next     = NULL;
 
     extent->first_block = first;
-    extent_list = extent;
+    extent_list         = extent;
     if (root_extent == NULL)
         root_extent = extent;
     ++heap_info.extent_count;
     heap_info.extent_pages += pages;
-    heap_info.free_bytes += available;
+    heap_info.free_bytes   += available;
     free_list_insert(first);
     return true;
 }
@@ -178,8 +178,8 @@ heap_init(void)
         return false;
     extent_list = NULL;
     root_extent = NULL;
-    free_list = NULL;
-    heap_info = (HeapInfo){ 0 };
+    free_list   = NULL;
+    heap_info   = (HeapInfo){ 0 };
     if (!slab_init())
         return false;
     heap_ready = true;
@@ -232,26 +232,26 @@ kmalloc(size_t requested_size)
     free_list_remove(block);
     const size_t remainder_size = original_size - needed;
     if (remainder_size >= sizeof(HeapBlock) + HEAP_MIN_PAYLOAD) {
-        block->size_flags = needed | HEAP_BLOCK_ALLOCATED;
-        HeapBlock* remainder = (HeapBlock*)((usize)block + needed);
-        remainder->size_flags = remainder_size;
+        block->size_flags        = needed | HEAP_BLOCK_ALLOCATED;
+        HeapBlock* remainder     = (HeapBlock*)((usize)block + needed);
+        remainder->size_flags    = remainder_size;
         remainder->previous_size = needed;
-        remainder->extent = block->extent;
+        remainder->extent        = block->extent;
         remainder->free_previous = NULL;
-        remainder->free_next = NULL;
+        remainder->free_next     = NULL;
         HeapBlock* following = (HeapBlock*)((usize)remainder + remainder_size);
         following->previous_size = remainder_size;
         free_list_insert(remainder);
         heap_info.free_bytes -= needed;
     } else {
-        block->size_flags = original_size | HEAP_BLOCK_ALLOCATED;
+        block->size_flags     = original_size | HEAP_BLOCK_ALLOCATED;
         heap_info.free_bytes -= original_size;
     }
     block->free_previous = NULL;
-    block->free_next = NULL;
+    block->free_next     = NULL;
     ++heap_info.allocated_blocks;
-    const size_t actual_payload = block_size(block) - sizeof(HeapBlock);
-    heap_info.allocated_bytes += actual_payload;
+    const size_t actual_payload  = block_size(block) - sizeof(HeapBlock);
+    heap_info.allocated_bytes   += actual_payload;
     if (heap_info.allocated_bytes > heap_info.peak_allocated_bytes)
         heap_info.peak_allocated_bytes = heap_info.allocated_bytes;
     void* result = (void*)((usize)block + sizeof(HeapBlock));
@@ -264,8 +264,8 @@ kcalloc(size_t count, size_t size)
 {
     if (count == 0 || size == 0 || count > SIZE_MAX / size)
         return NULL;
-    const size_t total = count * size;
-    void* pointer = kmalloc(total);
+    const size_t total   = count * size;
+    void*        pointer = kmalloc(total);
     if (pointer == NULL)
         return NULL;
     unsigned char* bytes = pointer;
@@ -294,18 +294,18 @@ release_extent_if_empty(HeapExtent* extent, HeapBlock* block)
         free_list_insert(block);
         return false;
     }
-    *link = extent->next;
-    const size_t pages = extent->page_count;
-    const usize physical_base = extent->physical_base;
+    *link                      = extent->next;
+    const size_t pages         = extent->page_count;
+    const usize  physical_base = extent->physical_base;
     if (!memory_page_free_contiguous(physical_base, pages)) {
         extent->next = extent_list;
-        extent_list = extent;
+        extent_list  = extent;
         free_list_insert(block);
         return false;
     }
     --heap_info.extent_count;
     heap_info.extent_pages -= pages;
-    heap_info.free_bytes -= (size_t)(sentinel_address - first_address);
+    heap_info.free_bytes   -= (size_t)(sentinel_address - first_address);
     return true;
 }
 
@@ -318,19 +318,19 @@ kfree_checked(void* pointer)
     if (slab_release_if_owned(pointer, &slab_valid))
         return slab_valid;
     usize irq_state;
-    irq_state = arch_irq_save();
+    irq_state           = arch_irq_save();
     const usize address = (usize)pointer;
-    HeapExtent* extent = find_extent_containing(address);
+    HeapExtent* extent  = find_extent_containing(address);
     if (extent == NULL || extent->magic != HEAP_EXTENT_MAGIC ||
         (address & (HEAP_ALIGNMENT - 1U)) != 0) {
         arch_irq_restore(irq_state);
         return false;
     }
 
-    HeapBlock* block = extent->first_block;
+    HeapBlock*  block = extent->first_block;
     const usize sentinel_address =
         (usize)extent + extent->total_size - sizeof(HeapBlock);
-    bool found = false;
+    bool   found  = false;
     size_t walked = 0;
     while ((usize)block < sentinel_address &&
            walked++ < extent->total_size / sizeof(HeapBlock)) {
@@ -351,17 +351,17 @@ kfree_checked(void* pointer)
         return false;
     }
 
-    const size_t released_block_size = block_size(block);
-    const size_t released_payload = released_block_size - sizeof(HeapBlock);
-    block->size_flags &= ~HEAP_BLOCK_ALLOCATED;
-    heap_info.allocated_bytes -= released_payload;
+    const size_t released_block_size  = block_size(block);
+    const size_t released_payload     = released_block_size - sizeof(HeapBlock);
+    block->size_flags                &= ~HEAP_BLOCK_ALLOCATED;
+    heap_info.allocated_bytes        -= released_payload;
     --heap_info.allocated_blocks;
 
     HeapBlock* next = (HeapBlock*)((usize)block + block_size(block));
     if ((usize)next < sentinel_address && !block_is_allocated(next)) {
         free_list_remove(next);
-        block->size_flags = block_size(block) + block_size(next);
-        next = (HeapBlock*)((usize)block + block_size(block));
+        block->size_flags   = block_size(block) + block_size(next);
+        next                = (HeapBlock*)((usize)block + block_size(block));
         next->previous_size = block_size(block);
     }
     if (block->previous_size != 0) {
@@ -369,7 +369,7 @@ kfree_checked(void* pointer)
         if (!block_is_allocated(previous)) {
             free_list_remove(previous);
             previous->size_flags = block_size(previous) + block_size(block);
-            block = previous;
+            block                = previous;
             next = (HeapBlock*)((usize)block + block_size(block));
             next->previous_size = block_size(block);
         }
@@ -378,7 +378,7 @@ kfree_checked(void* pointer)
     /* Count only the block just freed; coalesced neighbors were already free.
    */
     heap_info.free_bytes += released_block_size;
-    const bool released = release_extent_if_empty(extent, block);
+    const bool released   = release_extent_if_empty(extent, block);
     (void)released;
     arch_irq_restore(irq_state);
     return true;
@@ -398,7 +398,7 @@ heap_get_info(HeapInfo* out)
         return false;
     usize irq_state;
     irq_state = arch_irq_save();
-    *out = heap_info;
+    *out      = heap_info;
     arch_irq_restore(irq_state);
     return true;
 }
@@ -408,8 +408,8 @@ extent_has_free_block(const HeapExtent* extent, const HeapBlock* wanted)
 {
     const usize sentinel_address =
         (usize)extent + extent->total_size - sizeof(HeapBlock);
-    HeapBlock* block = extent->first_block;
-    size_t walked = 0;
+    HeapBlock* block  = extent->first_block;
+    size_t     walked = 0;
     while ((usize)block < sentinel_address &&
            walked++ < extent->total_size / sizeof(HeapBlock)) {
         if (block == wanted)
@@ -435,16 +435,16 @@ heap_validate_locked(void)
                heap_info.extent_pages == 0 && heap_info.allocated_blocks == 0 &&
                heap_info.allocated_bytes == 0 && heap_info.free_bytes == 0;
 
-    size_t extent_count = 0;
-    size_t extent_pages = 0;
-    size_t free_bytes = 0;
-    size_t allocated_blocks = 0;
-    size_t allocated_bytes = 0;
+    size_t extent_count         = 0;
+    size_t extent_pages         = 0;
+    size_t free_bytes           = 0;
+    size_t allocated_blocks     = 0;
+    size_t allocated_bytes      = 0;
     size_t physical_free_blocks = 0;
-    bool root_seen = false;
+    bool   root_seen            = false;
 
     for (HeapExtent* extent = extent_list; extent != NULL;
-         extent = extent->next) {
+         extent             = extent->next) {
         if (++extent_count > heap_info.extent_count ||
             extent->magic != HEAP_EXTENT_MAGIC ||
             (extent->physical_base & ((usize)PAGE_SIZE - 1U)) != 0U ||
@@ -461,15 +461,15 @@ heap_validate_locked(void)
             extent->first_block != (HeapBlock*)(base + sizeof(HeapExtent)))
             return false;
 
-        const usize end = base + extent->total_size;
+        const usize end              = base + extent->total_size;
         const usize sentinel_address = end - sizeof(HeapBlock);
         if ((usize)extent->first_block >= sentinel_address)
             return false;
 
-        size_t previous_size = 0;
-        bool previous_was_free = false;
-        HeapBlock* block = extent->first_block;
-        size_t walked = 0;
+        size_t     previous_size     = 0;
+        bool       previous_was_free = false;
+        HeapBlock* block             = extent->first_block;
+        size_t     walked            = 0;
         while ((usize)block < sentinel_address) {
             const usize address = (usize)block;
             if (++walked > extent->total_size / sizeof(HeapBlock) ||
@@ -504,7 +504,7 @@ heap_validate_locked(void)
                 previous_was_free = true;
             }
             previous_size = size;
-            block = (HeapBlock*)(address + size);
+            block         = (HeapBlock*)(address + size);
         }
 
         if ((usize)block != sentinel_address || block->extent != extent ||
@@ -529,9 +529,9 @@ heap_validate_locked(void)
         return false;
 
     /* Every free physical block must occur exactly once in the free list. */
-    size_t listed_free_blocks = 0;
-    HeapBlock* previous = NULL;
-    HeapBlock* node = free_list;
+    size_t     listed_free_blocks = 0;
+    HeapBlock* previous           = NULL;
+    HeapBlock* node               = free_list;
     while (node != NULL) {
         if (listed_free_blocks >= physical_free_blocks)
             return false; /* Also rejects free-list cycles. */
@@ -540,7 +540,7 @@ heap_validate_locked(void)
             node->free_previous != previous)
             return false;
         previous = node;
-        node = node->free_next;
+        node     = node->free_next;
         ++listed_free_blocks;
     }
     if (listed_free_blocks != physical_free_blocks)
@@ -555,7 +555,7 @@ heap_validate(void)
     if (!heap_ready)
         return false;
     usize irq_state;
-    irq_state = arch_irq_save();
+    irq_state        = arch_irq_save();
     const bool valid = heap_validate_locked() && slab_validate();
     arch_irq_restore(irq_state);
     return valid;
@@ -569,9 +569,9 @@ heap_validate(void)
  * performed near the end of heap_selftest().
  */
 static bool
-heap_matches_root_baseline(const HeapInfo* baseline,
+heap_matches_root_baseline(const HeapInfo*   baseline,
                            const HeapExtent* baseline_root,
-                           size_t allocation_failure_delta)
+                           size_t            allocation_failure_delta)
 {
     if (baseline == NULL || baseline_root == NULL ||
         baseline->allocation_failures > SIZE_MAX - allocation_failure_delta)
@@ -623,11 +623,11 @@ heap_selftest(void)
 {
     enum { SELFTEST_SLOTS = 48 };
 
-    unsigned char* initial[5] = { NULL, NULL, NULL, NULL, NULL };
+    unsigned char* initial[5]            = { NULL, NULL, NULL, NULL, NULL };
     unsigned char* slots[SELFTEST_SLOTS] = { NULL };
-    size_t slot_sizes[SELFTEST_SLOTS] = { 0 };
-    unsigned char* large = NULL;
-    int foreign_object = 0;
+    size_t         slot_sizes[SELFTEST_SLOTS] = { 0 };
+    unsigned char* large                      = NULL;
+    int            foreign_object             = 0;
 
     if (!heap_ready || !heap_validate() || !slab_selftest())
         return false;
@@ -652,8 +652,8 @@ heap_selftest(void)
         if (initial[4][i] != 0)
             goto fail;
 
-    initial[0][0] = 0xa5U;
-    initial[1][32] = 0x5aU;
+    initial[0][0]    = 0xa5U;
+    initial[1][32]   = 0x5aU;
     initial[2][1999] = 0x3cU;
     initial[3][5999] = 0xc3U;
     if (initial[0][0] != 0xa5U || initial[1][32] != 0x5aU ||
@@ -687,7 +687,7 @@ heap_selftest(void)
     /* Deterministic mixed-size fragmentation and two-sided coalescing. */
     for (size_t i = 0; i < SELFTEST_SLOTS; ++i) {
         slot_sizes[i] = ((i * 193U) % 1536U) + 1U;
-        slots[i] = kmalloc(slot_sizes[i]);
+        slots[i]      = kmalloc(slot_sizes[i]);
         if (slots[i] == NULL || ((usize)slots[i] & (HEAP_ALIGNMENT - 1U)) != 0)
             goto fail;
         for (size_t j = 0; j < slot_sizes[i]; ++j)
@@ -762,7 +762,7 @@ heap_selftest(void)
     large = kmalloc(3U * (size_t)PAGE_SIZE + 77U);
     if (large == NULL)
         goto fail;
-    large[0] = 0x39U;
+    large[0]                            = 0x39U;
     large[3U * (size_t)PAGE_SIZE + 76U] = 0x93U;
     if (large[0] != 0x39U || large[3U * (size_t)PAGE_SIZE + 76U] != 0x93U ||
         !heap_get_info(&current) || current.extent_pages < 4U ||

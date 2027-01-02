@@ -23,7 +23,7 @@
 
 typedef struct {
     unsigned char bytes[8192];
-    size_t length;
+    size_t        length;
 } Buffer;
 
 static void
@@ -109,11 +109,11 @@ string_offset(const char* needle)
 static u32
 stress_random(u32* state)
 {
-    u32 value = *state;
-    value ^= value << 13;
-    value ^= value >> 17;
-    value ^= value << 5;
-    *state = value;
+    u32 value  = *state;
+    value     ^= value << 13;
+    value     ^= value >> 17;
+    value     ^= value << 5;
+    *state     = value;
     return value;
 }
 
@@ -136,8 +136,8 @@ host_slab_boundary_tests(void)
         goto fail;
     for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]);
          ++i) {
-        const unsigned char expected = (unsigned char)(0x31U + i);
-        const unsigned char* bytes = pointers[i];
+        const unsigned char  expected = (unsigned char)(0x31U + i);
+        const unsigned char* bytes    = pointers[i];
         if (bytes[0] != expected || bytes[request_sizes[i] - 1U] != expected)
             goto fail;
     }
@@ -152,7 +152,7 @@ host_slab_boundary_tests(void)
     if (!heap_validate() || !slab_validate())
         goto fail;
 
-    void* first = kmalloc(16U);
+    void* first  = kmalloc(16U);
     void* second = kmalloc(16U);
     if (first == NULL || second == NULL || !kfree_checked(first) ||
         kfree_checked(first) || !kfree_checked(second))
@@ -174,14 +174,14 @@ fail:
 static bool
 host_sv39_oom_tests(void)
 {
-    MemoryInfo before;
-    MemoryInfo current;
-    MemoryInfo after;
+    MemoryInfo       before;
+    MemoryInfo       current;
+    MemoryInfo       after;
     Sv39AddressSpace space = { 0 };
-    Sv39Info page_tables;
-    usize* held_pages = NULL;
-    size_t held_count = 0;
-    bool passed = false;
+    Sv39Info         page_tables;
+    usize*           held_pages = NULL;
+    size_t           held_count = 0;
+    bool             passed     = false;
 
     if (!memory_get_info(&before) || before.free_pages < 4U ||
         before.free_pages > SIZE_MAX / sizeof(*held_pages))
@@ -205,8 +205,8 @@ host_sv39_oom_tests(void)
     }
 
     if (sv39_map(&space,
-                 UINT64_C(0x0000000010000000),
-                 (usize)UINT64_C(0x81000000),
+                 u64_c(0x0000000010000000),
+                 (usize)u64_c(0x81000000),
                  SV39_PAGE_4K,
                  SV39_FLAG_READ | SV39_FLAG_WRITE) ||
         !sv39_get_info(&space, &page_tables) || page_tables.table_pages != 1U ||
@@ -231,14 +231,14 @@ cleanup:
 static bool
 host_boot_vm_tests(usize kernel_begin, usize kernel_end)
 {
-    MemoryInfo before;
-    MemoryInfo current;
-    MemoryInfo after;
+    MemoryInfo  before;
+    MemoryInfo  current;
+    MemoryInfo  after;
     MemoryRange first_region;
     MemoryRange second_region;
     MemoryRange third_region;
     BootVmSpace space = { 0 };
-    BootVmInfo info;
+    BootVmInfo  info;
 
     if (!memory_get_info(&before) || memory_get_ram_region_count() != 3U ||
         !memory_get_ram_region(0, &first_region) ||
@@ -252,46 +252,46 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
         third_region.limit != before.physical_base + 32U * 1024U * 1024U)
         return false;
 
-    const usize image_size = kernel_end - kernel_begin;
-    const usize text_size = (usize)(64U * 1024U);
+    const usize image_size  = kernel_end - kernel_begin;
+    const usize text_size   = (usize)(64U * 1024U);
     const usize rodata_size = (usize)(16U * 1024U);
-    const usize data_size = (usize)(16U * 1024U);
+    const usize data_size   = (usize)(16U * 1024U);
     if (image_size <= text_size + rodata_size + data_size)
         return false;
 
-    const usize text_end = kernel_begin + text_size;
-    const usize rodata_end = text_end + rodata_size;
-    const usize data_end = rodata_end + data_size;
-    const BootVmKernelLayout kernel = {
-        .image_start = kernel_begin,
-        .image_end = kernel_end,
-        .text_start = kernel_begin,
-        .text_end = text_end,
-        .rodata_start = text_end,
-        .rodata_end = rodata_end,
-        .data_start = rodata_end,
-        .data_end = data_end,
-        .bss_start = data_end,
-        .bss_end = kernel_end,
+    const usize              text_end   = kernel_begin + text_size;
+    const usize              rodata_end = text_end + rodata_size;
+    const usize              data_end   = rodata_end + data_size;
+    const BootVmKernelLayout kernel     = {
+            .image_start  = kernel_begin,
+            .image_end    = kernel_end,
+            .text_start   = kernel_begin,
+            .text_end     = text_end,
+            .rodata_start = text_end,
+            .rodata_end   = rodata_end,
+            .data_start   = rodata_end,
+            .data_end     = data_end,
+            .bss_start    = data_end,
+            .bss_end      = kernel_end,
     };
 
     /* Reject overlapping platform MMIO regions before allocating page tables. */
     const BootVmMmioRegion invalid_regions[] = {
         {
-            .physical_base = (usize)UINT64_C(0x10000000),
-            .virtual_offset = UINT64_C(0x02000000),
-            .size = PAGE_SIZE,
-            .page_size = PAGE_SIZE,
+            .physical_base  = (usize)u64_c(0x10000000),
+            .virtual_offset = u64_c(0x02000000),
+            .size           = PAGE_SIZE,
+            .page_size      = PAGE_SIZE,
         },
         {
-            .physical_base = (usize)UINT64_C(0x10000000),
-            .virtual_offset = UINT64_C(0x02001000),
-            .size = PAGE_SIZE,
-            .page_size = PAGE_SIZE,
+            .physical_base  = (usize)u64_c(0x10000000),
+            .virtual_offset = u64_c(0x02001000),
+            .size           = PAGE_SIZE,
+            .page_size      = PAGE_SIZE,
         },
     };
     const BootVmPlatform invalid_platform = {
-        .mmio_regions = invalid_regions,
+        .mmio_regions      = invalid_regions,
         .mmio_region_count = 2U,
     };
     if (boot_vm_build(&space, &kernel, &invalid_platform) ||
@@ -340,7 +340,7 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
 
     /* The no-map carveout must remain absent from the direct map. */
     const u64 no_map_virtual =
-        VM_LAYOUT_DIRECT_MAP_BASE + UINT64_C(10) * 1024U * 1024U;
+        VM_LAYOUT_DIRECT_MAP_BASE + u64_c(10) * 1024U * 1024U;
     Sv39Translation no_map_translation;
     if (sv39_translate(&space.address_space,
                        no_map_virtual,
@@ -349,13 +349,13 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
         return false;
     }
 
-    const u64 identity_page_count = image_size / PAGE_SIZE;
-    const size_t table_pages_before_retirement = info.page_table_pages;
+    const u64    identity_page_count            = image_size / PAGE_SIZE;
+    const size_t table_pages_before_retirement  = info.page_table_pages;
     const size_t leaf_entries_before_retirement = info.leaf_entries;
     if (info.identity_pages != identity_page_count ||
         info.kernel_pages != info.identity_pages ||
         info.direct_map_pages == 0 || info.ram_regions != 3U ||
-        info.mmio_pages != UINT64_C(1561) || info.page_table_pages <= 1U ||
+        info.mmio_pages != u64_c(1561) || info.page_table_pages <= 1U ||
         info.leaf_entries == 0U ||
         !sv39_build_satp(&space.address_space, 0, &(u64){ 0 }) ||
         !boot_vm_retire_identity(&space, &kernel) ||
@@ -392,11 +392,11 @@ host_heap_specialized_tests(void)
 {
     enum { SLOT_COUNT = 128, OPERATION_COUNT = 5000 };
 
-    void* slots[SLOT_COUNT] = { 0 };
-    size_t sizes[SLOT_COUNT] = { 0 };
+    void*         slots[SLOT_COUNT]    = { 0 };
+    size_t        sizes[SLOT_COUNT]    = { 0 };
     unsigned char patterns[SLOT_COUNT] = { 0 };
-    u32 random_state = UINT32_C(0x7a31c4d9);
-    int foreign_object = 0;
+    u32           random_state         = u32_c(0x7a31c4d9);
+    int           foreign_object       = 0;
 
     if (!heap_validate() || !kfree_checked(NULL) || kmalloc(0) != NULL ||
         kcalloc(0, 1U) != NULL || kcalloc(1U, 0) != NULL ||
@@ -441,8 +441,8 @@ host_heap_specialized_tests(void)
     /* Deterministic pseudo-random allocate/free churn with data verification.
      */
     for (size_t operation = 0; operation < OPERATION_COUNT; ++operation) {
-        const u32 value = stress_random(&random_state);
-        const size_t slot = (size_t)(value % SLOT_COUNT);
+        const u32    value = stress_random(&random_state);
+        const size_t slot  = (size_t)(value % SLOT_COUNT);
         if (slots[slot] == NULL) {
             const size_t size =
                 (size_t)(stress_random(&random_state) % 16384U) + 1U;
@@ -489,16 +489,16 @@ host_heap_specialized_tests(void)
         return false;
 
     /* A large allocation crosses many pages and must release its extent. */
-    HeapInfo before_large;
-    HeapInfo during_large;
-    HeapInfo after_large;
+    HeapInfo     before_large;
+    HeapInfo     during_large;
+    HeapInfo     after_large;
     const size_t large_size = 128U * 1024U + 37U;
     if (!heap_get_info(&before_large))
         return false;
     unsigned char* large = kmalloc(large_size);
     if (large == NULL)
         return false;
-    large[0] = 0x4aU;
+    large[0]               = 0x4aU;
     large[large_size - 1U] = 0xa4U;
     if (large[0] != 0x4aU || large[large_size - 1U] != 0xa4U ||
         !heap_get_info(&during_large) ||
@@ -618,8 +618,8 @@ make_fdt(unsigned char* destination, usize ram_base, usize fdt_address)
     put_be64(&blob, 0);
     const u32 structure_offset = (u32)blob.length;
     memcpy(blob.bytes + blob.length, structure.bytes, structure.length);
-    blob.length += structure.length;
-    const u32 strings_offset = (u32)blob.length;
+    blob.length              += structure.length;
+    const u32 strings_offset  = (u32)blob.length;
     memcpy(blob.bytes + blob.length, strings, sizeof(strings));
     blob.length += sizeof(strings);
 
@@ -690,13 +690,13 @@ make_zero_base_fdt(unsigned char* destination, bool dynamic_reserved)
     const u32 reserve_offset = 40U;
     /* Keep every low page except physical page zero reserved. */
     put_be64(&blob, PAGE_SIZE);
-    put_be64(&blob, UINT64_C(0x100000) - PAGE_SIZE);
+    put_be64(&blob, u64_c(0x100000) - PAGE_SIZE);
     put_be64(&blob, 0U);
     put_be64(&blob, 0U);
     const u32 structure_offset = (u32)blob.length;
     memcpy(blob.bytes + blob.length, structure.bytes, structure.length);
-    blob.length += structure.length;
-    const u32 strings_offset = (u32)blob.length;
+    blob.length              += structure.length;
+    const u32 strings_offset  = (u32)blob.length;
     memcpy(blob.bytes + blob.length, strings, sizeof(strings));
     blob.length += sizeof(strings);
 
@@ -718,14 +718,14 @@ make_zero_base_fdt(unsigned char* destination, bool dynamic_reserved)
 static bool
 host_fdt_firmware_reservation_allocator_test(usize ram_base)
 {
-    MemoryInfo before;
-    MemoryInfo after;
+    MemoryInfo        before;
+    MemoryInfo        after;
     MemoryReservation firmware_reservation;
-    usize* pages = NULL;
-    size_t allocated = 0;
-    bool passed = false;
-    const usize firmware_begin = ram_base + (usize)(2U * 1024U * 1024U);
-    const usize firmware_end = firmware_begin + (usize)(64U * 1024U);
+    usize*            pages          = NULL;
+    size_t            allocated      = 0;
+    bool              passed         = false;
+    const usize       firmware_begin = ram_base + (usize)(2U * 1024U * 1024U);
+    const usize       firmware_end   = firmware_begin + (usize)(64U * 1024U);
 
     if (!memory_get_info(&before) || before.free_pages == 0U ||
         before.free_pages > SIZE_MAX / sizeof(*pages) ||
@@ -764,9 +764,9 @@ cleanup:
 static bool
 host_zero_page_allocator_test(void)
 {
-    const usize host_base = UINT64_C(0x00100000);
+    const usize  host_base  = u64_c(0x00100000);
     const size_t arena_size = 64U * 1024U * 1024U;
-    void* arena = mmap((void*)host_base,
+    void*        arena      = mmap((void*)host_base,
                        arena_size,
                        PROT_READ | PROT_WRITE,
                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
@@ -783,9 +783,9 @@ host_zero_page_allocator_test(void)
     const usize fdt_address = host_base + 31U * 1024U * 1024U;
     make_zero_base_fdt((unsigned char*)fdt_address, false);
     const usize kernel_begin = host_base + 64U * 1024U;
-    const usize kernel_end = host_base + 320U * 1024U;
-    bool passed = memory_init(fdt_address, kernel_begin, kernel_end);
-    MemoryInfo info;
+    const usize kernel_end   = host_base + 320U * 1024U;
+    bool        passed = memory_init(fdt_address, kernel_begin, kernel_end);
+    MemoryInfo  info;
     if (passed)
         passed = memory_get_info(&info) && info.physical_base == 0U &&
                  info.free_pages != 0U && !info.fdt_reserved_memory_present &&
@@ -794,7 +794,7 @@ host_zero_page_allocator_test(void)
 
     usize page = 0U;
     if (passed) {
-        page = memory_page_alloc();
+        page   = memory_page_alloc();
         passed = page == host_base;
     }
     if (page != 0U) {
@@ -827,7 +827,7 @@ main(void)
     /* The boot mapper also creates a low-half identity map. Keep the fake
      * physical RAM below Sv39's 2^38 low-canonical boundary on x86-64 hosts.
      */
-    void* arena = mmap((void*)(usize)UINT64_C(0x40000000),
+    void* arena = mmap((void*)(usize)u64_c(0x40000000),
                        TEST_RAM_SIZE,
                        PROT_READ | PROT_WRITE,
                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
@@ -847,7 +847,7 @@ main(void)
         return 2;
     }
     const usize base = (usize)arena;
-    if (base >= UINT64_C(0x0000004000000000)) {
+    if (base >= u64_c(0x0000004000000000)) {
         puts("HOST MEMORY TEST: unable to reserve low-canonical RAM arena");
         return 2;
     }
@@ -855,7 +855,7 @@ main(void)
     make_fdt((unsigned char*)fdt_address, base, fdt_address);
 
     const usize kernel_begin = base + 64U * 1024U;
-    const usize kernel_end = base + 320U * 1024U;
+    const usize kernel_end   = base + 320U * 1024U;
     if (!memory_init(fdt_address, kernel_begin, kernel_end)) {
         puts("HOST MEMORY TEST: init FAIL");
         return 1;
@@ -928,12 +928,12 @@ main(void)
     /* Exercise mixed-size allocation, reuse, coalescing, and extent release. */
     enum { HEAP_STRESS_COUNT = 512 };
 
-    void* heap_ptrs[HEAP_STRESS_COUNT] = { 0 };
+    void*  heap_ptrs[HEAP_STRESS_COUNT]  = { 0 };
     size_t heap_sizes[HEAP_STRESS_COUNT] = { 0 };
     for (size_t i = 0; i < HEAP_STRESS_COUNT; ++i) {
         const size_t size = ((i * 977U) % 8192U) + 1U;
-        heap_ptrs[i] = kmalloc(size);
-        heap_sizes[i] = size;
+        heap_ptrs[i]      = kmalloc(size);
+        heap_sizes[i]     = size;
         if (heap_ptrs[i] == NULL || (((usize)heap_ptrs[i]) & 15U) != 0) {
             puts("HOST HEAP TEST: stress allocation FAIL");
             return 1;
@@ -945,8 +945,8 @@ main(void)
         return 1;
     }
     for (size_t i = 0; i < HEAP_STRESS_COUNT; ++i) {
-        const unsigned char expected = (unsigned char)(i & 0xffU);
-        const unsigned char* bytes = heap_ptrs[i];
+        const unsigned char  expected = (unsigned char)(i & 0xffU);
+        const unsigned char* bytes    = heap_ptrs[i];
         for (size_t j = 0; j < heap_sizes[i]; ++j) {
             if (bytes[j] != expected) {
                 puts("HOST HEAP TEST: stress data FAIL");
@@ -980,7 +980,7 @@ main(void)
         return 1;
     }
 
-    usize allocated[7168];
+    usize  allocated[7168];
     size_t allocated_count = 0;
     for (;;) {
         const usize page = memory_page_alloc();
@@ -1023,7 +1023,7 @@ main(void)
         return 1;
     }
 
-    const unsigned char saved_magic = ((unsigned char*)fdt_address)[0];
+    const unsigned char saved_magic  = ((unsigned char*)fdt_address)[0];
     ((unsigned char*)fdt_address)[0] = 0;
     if (memory_init(fdt_address, kernel_begin, kernel_end)) {
         puts("HOST MEMORY TEST: malformed-FDT rejection FAIL");
@@ -1036,7 +1036,7 @@ main(void)
         return 1;
     }
     const usize probe_physical = base + 2U * 1024U * 1024U;
-    void* identity_pointer =
+    void*       identity_pointer =
         memory_phys_to_virt(probe_physical, (size_t)PAGE_SIZE);
     if ((usize)identity_pointer != probe_physical ||
         memory_phys_to_virt(base + 18U * 1024U * 1024U, (size_t)PAGE_SIZE) !=

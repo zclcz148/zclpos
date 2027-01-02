@@ -14,58 +14,58 @@
 
 #define S_MODE_TASK_STACK_SIZE       4096U
 #define S_MODE_TRAP_STACK_SIZE       4096U
-#define S_MODE_TIMER_INTERVAL_TICKS  UINT64_C(100000)
-#define S_MODE_JOB_PERIOD_TICKS      (S_MODE_TIMER_INTERVAL_TICKS * UINT64_C(4))
+#define S_MODE_TIMER_INTERVAL_TICKS  u64_c(100000)
+#define S_MODE_JOB_PERIOD_TICKS      (S_MODE_TIMER_INTERVAL_TICKS * u64_c(4))
 #define S_MODE_JOB_BUDGET_TICKS      S_MODE_TIMER_INTERVAL_TICKS
-#define S_MODE_JOB_COUNT             UINT64_C(8)
-#define S_MODE_EDF_CAPACITY_PERMILLE UINT64_C(800)
+#define S_MODE_JOB_COUNT             u64_c(8)
+#define S_MODE_EDF_CAPACITY_PERMILLE u64_c(800)
 
 static _Alignas(16) u8 trap_stack[S_MODE_TRAP_STACK_SIZE];
 static _Alignas(16) u8 task_a_stack[S_MODE_TASK_STACK_SIZE];
 static _Alignas(16) u8 task_b_stack[S_MODE_TASK_STACK_SIZE];
 static _Alignas(16) u8 task_c_stack[S_MODE_TASK_STACK_SIZE];
 static _Alignas(16) u8 idle_stack[S_MODE_TASK_STACK_SIZE];
-static ArchSTask task_a;
-static ArchSTask task_b;
-static ArchSTask task_c;
-static ArchSTask idle_task;
+static ArchSTask      task_a;
+static ArchSTask      task_b;
+static ArchSTask      task_c;
+static ArchSTask      idle_task;
 static ArchSWaitQueue s_mode_wait_queue;
 static ArchSSemaphore s_mode_semaphore;
-static ArchSMutex s_mode_mutex;
-static BootVmSpace boot_vm_space;
-static usize s_mode_image_physical_start;
-static u64 s_mode_satp_expected;
-static volatile u64 task_a_progress;
-static volatile u64 task_b_progress;
-static volatile u64 task_c_progress;
-static volatile bool task_a_finished;
-static volatile bool task_b_finished;
-static volatile bool task_c_finished;
-static volatile u64 task_a_jobs;
-static volatile u64 task_b_jobs;
-static volatile u64 task_c_jobs;
-static volatile bool task_a_wait_resumed;
-static volatile bool task_b_wait_resumed;
-static volatile bool wait_queue_wake_policy_passed;
-static volatile bool task_a_semaphore_acquired;
-static volatile bool task_b_semaphore_acquired;
-static volatile bool task_a_mutex_released;
-static volatile bool task_b_mutex_released;
+static ArchSMutex     s_mode_mutex;
+static BootVmSpace    boot_vm_space;
+static usize          s_mode_image_physical_start;
+static u64            s_mode_satp_expected;
+static volatile u64   task_a_progress;
+static volatile u64   task_b_progress;
+static volatile u64   task_c_progress;
+static volatile bool  task_a_finished;
+static volatile bool  task_b_finished;
+static volatile bool  task_c_finished;
+static volatile u64   task_a_jobs;
+static volatile u64   task_b_jobs;
+static volatile u64   task_c_jobs;
+static volatile bool  task_a_wait_resumed;
+static volatile bool  task_b_wait_resumed;
+static volatile bool  wait_queue_wake_policy_passed;
+static volatile bool  task_a_semaphore_acquired;
+static volatile bool  task_b_semaphore_acquired;
+static volatile bool  task_a_mutex_released;
+static volatile bool  task_b_mutex_released;
 
-extern u8 __s_mode_image_start[];
-extern u8 __s_mode_boot_stack_bottom[];
-extern u8 __s_mode_boot_stack_top[];
-extern u8 __s_mode_image_end[];
-extern u8 __s_mode_text_start[];
-extern u8 __s_mode_text_end[];
-extern u8 __s_mode_rodata_start[];
-extern u8 __s_mode_rodata_end[];
-extern u8 __s_mode_data_start[];
-extern u8 __s_mode_data_end[];
-extern u8 __s_mode_bss_start[];
-extern u8 __s_mode_bss_end[];
+extern u8   __s_mode_image_start[];
+extern u8   __s_mode_boot_stack_bottom[];
+extern u8   __s_mode_boot_stack_top[];
+extern u8   __s_mode_image_end[];
+extern u8   __s_mode_text_start[];
+extern u8   __s_mode_text_end[];
+extern u8   __s_mode_rodata_start[];
+extern u8   __s_mode_rodata_end[];
+extern u8   __s_mode_data_start[];
+extern u8   __s_mode_data_end[];
+extern u8   __s_mode_bss_start[];
+extern u8   __s_mode_bss_end[];
 extern void s_trap_entry(void);
-extern void s_mode_sv39_activate(u64 satp,
+extern void s_mode_sv39_activate(u64   satp,
                                  usize high_entry,
                                  usize high_stack,
                                  usize high_stvec,
@@ -77,7 +77,7 @@ static void
 s_mode_console_putc(char character)
 {
     register usize a0 __asm__("a0") = (usize)(u8)character;
-    register usize a7 __asm__("a7") = UINT64_C(1);
+    register usize a7 __asm__("a7") = u64_c(1);
     __asm__ volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
 }
 
@@ -96,7 +96,7 @@ s_mode_console_hex(u64 value)
 {
     static const char digits[] = "0123456789abcdef";
     for (unsigned int shift = 60U;; shift -= 4U) {
-        s_mode_console_putc(digits[(value >> shift) & UINT64_C(0xf)]);
+        s_mode_console_putc(digits[(value >> shift) & u64_c(0xf)]);
         if (shift == 0U)
             break;
     }
@@ -124,7 +124,7 @@ static bool
 s_mode_kernel_alias(usize physical_address, usize* virtual_address_out)
 {
     const usize image_start = (usize)__s_mode_image_start;
-    const usize image_end = (usize)__s_mode_image_end;
+    const usize image_end   = (usize)__s_mode_image_end;
     if (virtual_address_out == NULL || physical_address < image_start ||
         physical_address >= image_end)
         return false;
@@ -142,9 +142,9 @@ s_mode_kernel_alias(usize physical_address, usize* virtual_address_out)
 
 static bool
 s_mode_mapping_matches(const Sv39AddressSpace* space,
-                       u64 virtual_address,
-                       usize expected_physical,
-                       u64 expected_flags)
+                       u64                     virtual_address,
+                       usize                   expected_physical,
+                       u64                     expected_flags)
 {
     Sv39Translation translation;
     return sv39_translate(space, virtual_address, &translation) &&
@@ -153,26 +153,26 @@ s_mode_mapping_matches(const Sv39AddressSpace* space,
 }
 
 static bool
-s_mode_transition_preflight(u64 satp_value,
+s_mode_transition_preflight(u64   satp_value,
                             usize high_entry,
                             usize high_stack,
                             usize high_stvec,
                             usize high_sscratch)
 {
     const usize boot_stack_bottom = (usize)__s_mode_boot_stack_bottom;
-    const usize boot_stack_top = (usize)__s_mode_boot_stack_top;
-    const usize trap_stack_top = (usize)(trap_stack + sizeof(trap_stack));
+    const usize boot_stack_top    = (usize)__s_mode_boot_stack_top;
+    const usize trap_stack_top    = (usize)(trap_stack + sizeof(trap_stack));
     const usize entry_physical = (usize)(void (*)(void))s_mode_sv39_high_entry;
-    const usize trap_physical = (usize)(void (*)(void))s_trap_entry;
-    const usize root_physical = boot_vm_space.address_space.root_physical;
-    const u64 satp_mode = satp_value >> 60U;
+    const usize trap_physical  = (usize)(void (*)(void))s_trap_entry;
+    const usize root_physical  = boot_vm_space.address_space.root_physical;
+    const u64   satp_mode      = satp_value >> 60U;
 
     MemoryInfo memory;
     if (!memory_get_info(&memory) || memory_direct_map_is_active() ||
         satp_mode != 8U ||
-        (satp_value & ((UINT64_C(1) << 44U) - 1U)) !=
+        (satp_value & ((u64_c(1) << 44U) - 1U)) !=
             ((u64)root_physical >> 12U) ||
-        ((satp_value >> 44U) & UINT64_C(0xffff)) != 0U)
+        ((satp_value >> 44U) & u64_c(0xffff)) != 0U)
         return false;
 
     u64 current_satp;
@@ -301,7 +301,7 @@ task_a_entry(void* argument)
     task_a_mutex_released = true;
 
     for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (u64 work = 0; work < UINT64_C(2000); ++work)
+        for (u64 work = 0; work < u64_c(2000); ++work)
             ++task_a_progress;
         ++task_a_jobs;
         arch_s_task_job_complete();
@@ -328,7 +328,7 @@ task_b_entry(void* argument)
     task_b_mutex_released = true;
 
     for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (u64 work = 0; work < UINT64_C(2000); ++work)
+        for (u64 work = 0; work < u64_c(2000); ++work)
             ++task_b_progress;
         ++task_b_jobs;
         arch_s_task_job_complete();
@@ -344,7 +344,7 @@ task_c_entry(void* argument)
 
     /* Equal-deadline EDF ties follow task registration order: A, then B. */
     const ArchIrqState wake_test_irq_state = arch_irq_save();
-    const bool blocked_count_valid =
+    const bool         blocked_count_valid =
         arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 2U;
     const size_t wake_one_count =
         arch_s_wait_queue_wake_one(&s_mode_wait_queue);
@@ -371,7 +371,7 @@ task_c_entry(void* argument)
         s_mode_fail("semaphore post/wake");
 
     for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (u64 work = 0; work < UINT64_C(2000); ++work)
+        for (u64 work = 0; work < u64_c(2000); ++work)
             ++task_c_progress;
         ++task_c_jobs;
         arch_s_task_job_complete();
@@ -419,7 +419,7 @@ idle_entry(void* argument)
     RtReservation reservation_a = { 0 };
     RtReservation reservation_b = { 0 };
     RtReservation reservation_c = { 0 };
-    const bool reservation_stats_valid =
+    const bool    reservation_stats_valid =
         arch_s_scheduler_get_reservation(&task_a, &reservation_a) &&
         arch_s_scheduler_get_reservation(&task_b, &reservation_b) &&
         arch_s_scheduler_get_reservation(&task_c, &reservation_c);
@@ -585,7 +585,7 @@ s_mode_sv39_high_entry(void)
     usize current_sp;
     usize current_stvec;
     usize current_sscratch;
-    u64 current_satp;
+    u64   current_satp;
     __asm__ volatile("auipc %0, 0" : "=r"(current_pc));
     __asm__ volatile("mv %0, sp" : "=r"(current_sp));
     __asm__ volatile("csrr %0, stvec" : "=r"(current_stvec));
@@ -595,11 +595,11 @@ s_mode_sv39_high_entry(void)
     /* These linker/static addresses are already high aliases in this
      function: PC-relative relocations inherit the executing alias. */
     const usize high_boot_bottom = (usize)__s_mode_boot_stack_bottom;
-    const usize high_boot_top = (usize)__s_mode_boot_stack_top;
-    const usize high_trap_top = (usize)(trap_stack + sizeof(trap_stack));
-    const usize high_trap_entry = (usize)(void (*)(void))s_trap_entry;
+    const usize high_boot_top    = (usize)__s_mode_boot_stack_top;
+    const usize high_trap_top    = (usize)(trap_stack + sizeof(trap_stack));
+    const usize high_trap_entry  = (usize)(void (*)(void))s_trap_entry;
     const usize high_image_start = (usize)__s_mode_image_start;
-    const usize high_image_end = (usize)__s_mode_image_end;
+    const usize high_image_end   = (usize)__s_mode_image_end;
     if (current_satp != s_mode_satp_expected || (current_satp >> 60U) != 8U ||
         current_pc < high_image_start || current_pc >= high_image_end ||
         current_sp <= high_boot_bottom || current_sp > high_boot_top ||
@@ -622,7 +622,7 @@ s_mode_sv39_high_entry(void)
         s_mode_fail("post-paging page-table direct-map access");
 
     const BootVmKernelLayout kernel_layout = s_mode_kernel_layout();
-    const BootVmPlatform platform = { 0 };
+    const BootVmPlatform     platform      = { 0 };
     if (!boot_vm_validate(&boot_vm_space, &kernel_layout, &platform))
         s_mode_fail("post-paging boot-map validation");
 
@@ -631,7 +631,7 @@ s_mode_sv39_high_entry(void)
         s_mode_fail("post-paging page allocation");
     volatile u64* probe =
         (volatile u64*)memory_phys_to_virt(probe_page, sizeof(u64));
-    const u64 probe_value = UINT64_C(0x5356394143544956);
+    const u64 probe_value = u64_c(0x5356394143544956);
     if (probe == NULL)
         s_mode_fail("post-paging PA-to-VA conversion");
     *probe = probe_value;
@@ -648,8 +648,8 @@ s_mode_sv39_high_entry(void)
     usize retired_sp;
     usize retired_stvec;
     usize retired_sscratch;
-    u64 retired_satp;
-    u64 retired_sstatus;
+    u64   retired_satp;
+    u64   retired_sstatus;
     __asm__ volatile("auipc %0, 0" : "=r"(retired_pc));
     __asm__ volatile("mv %0, sp" : "=r"(retired_sp));
     __asm__ volatile("csrr %0, stvec" : "=r"(retired_stvec));
@@ -673,8 +673,8 @@ s_mode_sv39_high_entry(void)
         (void)memory_page_free(retired_probe_page);
         s_mode_fail("post-retirement PA-to-VA conversion");
     }
-    *retired_probe = UINT64_C(0x5245544952454456);
-    if (*retired_probe != UINT64_C(0x5245544952454456) ||
+    *retired_probe = u64_c(0x5245544952454456);
+    if (*retired_probe != u64_c(0x5245544952454456) ||
         !memory_page_free(retired_probe_page))
         s_mode_fail("post-retirement direct-map read/write");
 
@@ -697,8 +697,8 @@ s_mode_main(usize hart_id, const void* dtb)
 
     s_mode_console_write("zclpos: OpenSBI S-mode entry\n");
 
-    const usize image_start = (usize)__s_mode_image_start;
-    const usize image_end = (usize)__s_mode_image_end;
+    const usize image_start     = (usize)__s_mode_image_start;
+    const usize image_end       = (usize)__s_mode_image_end;
     s_mode_image_physical_start = image_start;
     if (!memory_init((usize)dtb, image_start, image_end))
         s_mode_fail("FDT or physical memory initialization");
@@ -737,12 +737,12 @@ s_mode_main(usize hart_id, const void* dtb)
     }
 
     const BootVmKernelLayout kernel_layout = s_mode_kernel_layout();
-    const BootVmPlatform platform = { 0 };
+    const BootVmPlatform     platform      = { 0 };
     if (!boot_vm_build(&boot_vm_space, &kernel_layout, &platform))
         s_mode_fail("Sv39 boot page-table construction");
 
     BootVmInfo vm_info;
-    u64 satp_value;
+    u64        satp_value;
     if (!boot_vm_get_info(&boot_vm_space, &vm_info) ||
         !sv39_build_satp(&boot_vm_space.address_space, 0U, &satp_value))
         s_mode_fail("Sv39 page-table validation or SATP preparation");

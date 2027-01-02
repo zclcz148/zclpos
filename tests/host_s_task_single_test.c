@@ -16,8 +16,8 @@ static _Alignas(16) unsigned char stack_task[1024];
 static _Alignas(16) unsigned char stack_idle[1024];
 static ArchSTask task;
 static ArchSTask idle;
-static bool timer_armed = true;
-static u64 mock_time;
+static bool      timer_armed = true;
+static u64       mock_time;
 
 bool
 arch_s_timer_set_deadline(u64 deadline)
@@ -77,11 +77,11 @@ static ArchSTrapFrame
 make_frame(u64 cause, u64 pc, usize stack_pointer)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = cause;
-    frame.sepc = pc;
+    frame.scause                                               = cause;
+    frame.sepc                                                 = pc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (u64)stack_pointer;
-    frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
+    frame.x[2]    = (u64)stack_pointer;
+    frame.x[17]   = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
@@ -109,7 +109,7 @@ main(void)
 
     /* A corrupted/out-of-range SP is rejected before the task frame is saved. */
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
-        make_frame(ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5),
+        make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5),
                    0x0f00U,
                    (usize)stack_task + sizeof(stack_task) + 16U);
     if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
@@ -117,7 +117,7 @@ main(void)
         return 3;
 
     /* A timer tick must preserve the sole READY task, not select idle. */
-    frame = make_frame(ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5),
+    frame = make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5),
                        0x1000U,
                        (usize)(stack_task + 512U));
     if (s_trap_handler(&frame) != &task.context.frame ||
@@ -126,11 +126,11 @@ main(void)
         return 4;
 
     /* A voluntary yield with no peer also resumes the same task. */
-    frame = make_frame(UINT64_C(3), 0x2000U, (usize)(stack_task + 512U));
+    frame       = make_frame(u64_c(3), 0x2000U, (usize)(stack_task + 512U));
     frame.x[16] = ARCH_S_TASK_SYSCALL_YIELD;
     if (s_trap_handler(&frame) != &task.context.frame ||
         task.state != ARCH_S_TASK_RUNNING ||
-        task.context.frame.sepc != UINT64_C(0x2004) ||
+        task.context.frame.sepc != u64_c(0x2004) ||
         idle.state != ARCH_S_TASK_IDLE_READY)
         return 5;
 

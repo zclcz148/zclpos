@@ -7,7 +7,7 @@
 
 #define STRESS_TASK_COUNT       3U
 #define STRESS_TIMER_INTERRUPTS 1000U
-#define MOCK_QUANTUM_TICKS      UINT64_C(100)
+#define MOCK_QUANTUM_TICKS      u64_c(100)
 
 _Noreturn void
 arch_s_trap_start_first_task(ArchSTrapFrame* frame)
@@ -20,9 +20,9 @@ static _Alignas(16) unsigned char task_stacks[STRESS_TASK_COUNT][1024];
 static _Alignas(16) unsigned char idle_stack[1024];
 static ArchSTask tasks[STRESS_TASK_COUNT];
 static ArchSTask idle_task;
-static u64 mock_time;
-static u64 mock_ticks;
-static bool timer_armed = true;
+static u64       mock_time;
+static u64       mock_ticks;
+static bool      timer_armed = true;
 
 bool
 arch_s_timer_set_deadline(u64 deadline)
@@ -77,10 +77,10 @@ static ArchSTrapFrame
 make_timer_frame(u64 pc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
-    frame.sepc = pc;
+    frame.scause  = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5);
+    frame.sepc    = pc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (u64)sp;
+    frame.x[2]    = (u64)sp;
     return frame;
 }
 
@@ -113,9 +113,9 @@ main(void)
     size_t current = 0U;
     for (u64 tick = 0U; tick < STRESS_TIMER_INTERRUPTS; ++tick) {
         _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
-            make_timer_frame(UINT64_C(0x1000) + tick * UINT64_C(4),
+            make_timer_frame(u64_c(0x1000) + tick * u64_c(4),
                              (usize)(task_stacks[current] + 512U));
-        const size_t next = (current + 1U) % STRESS_TASK_COUNT;
+        const size_t    next     = (current + 1U) % STRESS_TASK_COUNT;
         ArchSTrapFrame* selected = s_trap_handler(&frame);
         if (selected != &tasks[next].context.frame)
             return 5;
@@ -124,8 +124,8 @@ main(void)
 
     u64 min_dispatches = UINT64_MAX;
     u64 max_dispatches = 0U;
-    u64 min_runtime = UINT64_MAX;
-    u64 max_runtime = 0U;
+    u64 min_runtime    = UINT64_MAX;
+    u64 max_runtime    = 0U;
     for (size_t i = 0U; i < STRESS_TASK_COUNT; ++i) {
         if (tasks[i].dispatch_count < min_dispatches)
             min_dispatches = tasks[i].dispatch_count;
@@ -143,7 +143,7 @@ main(void)
         arch_s_scheduler_preemption_count() != STRESS_TIMER_INTERRUPTS ||
         arch_s_scheduler_context_switch_count() != STRESS_TIMER_INTERRUPTS ||
         max_dispatches - min_dispatches > 1U ||
-        max_runtime - min_runtime > MOCK_QUANTUM_TICKS * UINT64_C(2) ||
+        max_runtime - min_runtime > MOCK_QUANTUM_TICKS * u64_c(2) ||
         arch_s_scheduler_decision_count() != STRESS_TIMER_INTERRUPTS ||
         arch_s_scheduler_total_decision_ticks() == 0U ||
         arch_s_scheduler_max_decision_ticks() == 0U)

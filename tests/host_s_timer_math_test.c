@@ -10,7 +10,7 @@ expect_advance(u64 previous,
                u64 expected_next,
                u64 expected_skipped)
 {
-    u64 next = 0U;
+    u64 next    = 0U;
     u64 skipped = UINT64_MAX;
     return arch_s_timer_advance_deadline(previous,
                                          now,
@@ -32,7 +32,7 @@ main(void)
     if (!expect_advance(100U, 130U, 10U, 140U, 3U))
         return 4;
 
-    u64 next = 0U;
+    u64 next    = 0U;
     u64 skipped = 0U;
     if (arch_s_timer_advance_deadline(100U, 100U, 0U, &next, &skipped))
         return 5;
@@ -48,7 +48,7 @@ main(void)
         return 8;
 
     u64 lateness = UINT64_MAX;
-    u64 jitter = UINT64_MAX;
+    u64 jitter   = UINT64_MAX;
     if (!arch_s_timer_measure_delivery(1100U,
                                        1000U,
                                        1100U,

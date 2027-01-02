@@ -11,9 +11,9 @@
  * already-expired deadline and taking an immediate interrupt storm.
  */
 static inline bool
-arch_s_timer_advance_deadline(u64 previous_deadline,
-                              u64 now,
-                              u64 interval,
+arch_s_timer_advance_deadline(u64  previous_deadline,
+                              u64  now,
+                              u64  interval,
                               u64* next_deadline,
                               u64* skipped_periods)
 {
@@ -22,7 +22,7 @@ arch_s_timer_advance_deadline(u64 previous_deadline,
 
     u64 periods = 1U;
     if (now >= previous_deadline) {
-        const u64 elapsed = now - previous_deadline;
+        const u64 elapsed         = now - previous_deadline;
         const u64 elapsed_periods = elapsed / interval;
         if (elapsed_periods == UINT64_MAX)
             return false;
@@ -38,7 +38,7 @@ arch_s_timer_advance_deadline(u64 previous_deadline,
     if (candidate == UINT64_MAX)
         return false;
 
-    *next_deadline = candidate;
+    *next_deadline   = candidate;
     *skipped_periods = periods - 1U;
     return true;
 }
@@ -50,17 +50,17 @@ arch_s_timer_advance_deadline(u64 previous_deadline,
  * large deviation and are also counted separately by the timer backend.
  */
 static inline bool
-arch_s_timer_measure_delivery(u64 deadline,
-                              u64 previous_delivery,
-                              u64 now,
-                              u64 interval,
+arch_s_timer_measure_delivery(u64  deadline,
+                              u64  previous_delivery,
+                              u64  now,
+                              u64  interval,
                               u64* lateness,
                               u64* jitter)
 {
     if (interval == 0U || lateness == NULL || jitter == NULL)
         return false;
 
-    *lateness = now > deadline ? now - deadline : 0U;
+    *lateness         = now > deadline ? now - deadline : 0U;
     const u64 elapsed = now >= previous_delivery ? now - previous_delivery : 0U;
     *jitter = elapsed >= interval ? elapsed - interval : interval - elapsed;
     return true;

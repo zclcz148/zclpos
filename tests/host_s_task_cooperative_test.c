@@ -14,8 +14,8 @@ arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 
 static _Alignas(16) unsigned char stack_a[1024];
 static _Alignas(16) unsigned char stack_b[1024];
-static ArchSTask task_a;
-static ArchSTask task_b;
+static ArchSTask    task_a;
+static ArchSTask    task_b;
 static unsigned int time_read_attempts;
 
 bool
@@ -66,12 +66,12 @@ static ArchSTrapFrame
 make_yield_frame(u64 pc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = UINT64_C(3);
-    frame.sepc = pc;
+    frame.scause                                               = u64_c(3);
+    frame.sepc                                                 = pc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2] = (u64)sp;
-    frame.x[16] = ARCH_S_TASK_SYSCALL_YIELD;
-    frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
+    frame.x[2]    = (u64)sp;
+    frame.x[16]   = ARCH_S_TASK_SYSCALL_YIELD;
+    frame.x[17]   = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 

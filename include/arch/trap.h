@@ -20,9 +20,9 @@ typedef struct {
 
 #define ARCH_S_TRAP_FRAME_SIZE      288U
 #define ARCH_S_TRAP_FRAME_ALIGNMENT 16U
-#define ARCH_S_TRAP_INTERRUPT_BIT   (UINT64_C(1) << 63)
-#define ARCH_S_STATUS_SPIE          (UINT64_C(1) << 5)
-#define ARCH_S_STATUS_SPP           (UINT64_C(1) << 8)
+#define ARCH_S_TRAP_INTERRUPT_BIT   (u64_c(1) << 63)
+#define ARCH_S_STATUS_SPIE          (u64_c(1) << 5)
+#define ARCH_S_STATUS_SPP           (u64_c(1) << 8)
 #define ARCH_S_INITIAL_STATUS       ARCH_S_STATUS_SPP
 
 _Static_assert(sizeof(ArchSTrapFrame) == ARCH_S_TRAP_FRAME_SIZE,
@@ -102,14 +102,14 @@ void arch_s_trap_task_context_invalidate(ArchSTrapTaskContext* context);
  * delivery and acknowledgement are implemented.
  */
 bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
-                                         usize entry_pc,
-                                         usize stack_top,
-                                         usize argument,
+                                         usize                 entry_pc,
+                                         usize                 stack_top,
+                                         usize                 argument,
                                          usize return_trampoline);
 
 /* Copy a live 16-byte-aligned per-hart trap frame into task-owned storage. */
-bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
-                                   const ArchSTrapFrame* frame);
 ArchSTrapFrame* arch_s_trap_task_context_frame(ArchSTrapTaskContext* context);
+bool            arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
+                                              const ArchSTrapFrame* frame);
 
 #endif

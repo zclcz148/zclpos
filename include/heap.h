@@ -27,12 +27,10 @@ void kfree(void* pointer);
 
 /* Checked release is provided for diagnostics and allocator self-tests. */
 bool kfree_checked(void* pointer);
-
 bool heap_get_info(HeapInfo* out);
 
 /* Verify extent, physical-block, boundary-tag, and free-list invariants. */
 bool heap_validate(void);
-
 bool heap_selftest(void);
 
 #endif

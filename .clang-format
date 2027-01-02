@@ -45,6 +45,23 @@ AllowAllParametersOfDeclarationOnNextLine: false
 AlwaysBreakAfterReturnType: AllDefinitions
 BreakAfterAttributes: Always
 
+AlignConsecutiveDeclarations:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+
+AlignConsecutiveBitFields:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+
+AlignConsecutiveAssignments:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+  AlignCompound: true
+  PadOperators: true
+
 PointerAlignment: Left
 DerivePointerAlignment: false
 SpaceAfterCStyleCast: false
@@ -57,8 +74,6 @@ SpacesInCStyleCastParentheses: false
 SpacesBeforeTrailingComments: 1
 
 AlignAfterOpenBracket: Align
-AlignConsecutiveAssignments: false
-AlignConsecutiveDeclarations: false
 AlignEscapedNewlines: Left
 AlignOperands: Align
 AlignTrailingComments: false

@@ -3,8 +3,8 @@
 
 #include "arch/irq.h"
 
-#define ARCH_S_SEMAPHORE_MAGIC UINT64_C(0x5a434c5053454d41) /* ZCLPSEMA */
-#define ARCH_S_MUTEX_MAGIC     UINT64_C(0x5a434c504d555458) /* ZCLPMUTX */
+#define ARCH_S_SEMAPHORE_MAGIC u64_c(0x5a434c5053454d41) /* ZCLPSEMA */
+#define ARCH_S_MUTEX_MAGIC     u64_c(0x5a434c504d555458) /* ZCLPMUTX */
 
 static bool
 semaphore_pointer_valid(const ArchSSemaphore* semaphore)
@@ -39,7 +39,7 @@ arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count)
     if (!semaphore_pointer_valid(semaphore))
         return false;
     const ArchIrqState irq_state = arch_irq_save();
-    const bool queue_ready = arch_s_wait_queue_init(&semaphore->waiters);
+    const bool queue_ready       = arch_s_wait_queue_init(&semaphore->waiters);
     if (queue_ready) {
         semaphore->count = initial_count;
         semaphore->magic = ARCH_S_SEMAPHORE_MAGIC;
@@ -107,10 +107,10 @@ arch_s_semaphore_waiter_count(const ArchSSemaphore* semaphore)
     if (!semaphore_pointer_valid(semaphore))
         return 0U;
     const ArchIrqState irq_state = arch_irq_save();
-    const size_t count =
+    const size_t       count =
         semaphore_valid(semaphore) ?
-            arch_s_wait_queue_waiter_count(&semaphore->waiters) :
-            0U;
+                  arch_s_wait_queue_waiter_count(&semaphore->waiters) :
+                  0U;
     arch_irq_restore(irq_state);
     return count;
 }
@@ -120,8 +120,8 @@ arch_s_mutex_init(ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return false;
-    const ArchIrqState irq_state = arch_irq_save();
-    const bool queue_ready = arch_s_wait_queue_init(&mutex->waiters);
+    const ArchIrqState irq_state   = arch_irq_save();
+    const bool         queue_ready = arch_s_wait_queue_init(&mutex->waiters);
     if (queue_ready) {
         mutex->owner = NULL;
         mutex->magic = ARCH_S_MUTEX_MAGIC;
@@ -136,8 +136,8 @@ arch_s_mutex_try_lock(ArchSMutex* mutex)
     if (!mutex_pointer_valid(mutex))
         return false;
     const ArchIrqState irq_state = arch_irq_save();
-    ArchSTask* const current = arch_s_scheduler_current_task();
-    const bool acquired = mutex_valid(mutex) && current != NULL &&
+    ArchSTask* const   current   = arch_s_scheduler_current_task();
+    const bool         acquired  = mutex_valid(mutex) && current != NULL &&
                           mutex->owner == NULL &&
                           current->mutexes_held != SIZE_MAX;
     if (acquired) {
@@ -155,7 +155,7 @@ arch_s_mutex_lock(ArchSMutex* mutex)
         return false;
     for (;;) {
         const ArchIrqState irq_state = arch_irq_save();
-        ArchSTask* const current = arch_s_scheduler_current_task();
+        ArchSTask* const   current   = arch_s_scheduler_current_task();
         if (!mutex_valid(mutex) || current == NULL || mutex->owner == current) {
             arch_irq_restore(irq_state);
             return false;
@@ -182,7 +182,7 @@ arch_s_mutex_unlock(ArchSMutex* mutex)
     if (!mutex_pointer_valid(mutex))
         return false;
     const ArchIrqState irq_state = arch_irq_save();
-    ArchSTask* const current = arch_s_scheduler_current_task();
+    ArchSTask* const   current   = arch_s_scheduler_current_task();
     if (!mutex_valid(mutex) || current == NULL || mutex->owner != current ||
         current->mutexes_held == 0U) {
         arch_irq_restore(irq_state);
@@ -201,7 +201,7 @@ arch_s_mutex_owner(const ArchSMutex* mutex)
     if (!mutex_pointer_valid(mutex))
         return NULL;
     const ArchIrqState irq_state = arch_irq_save();
-    ArchSTask* const owner = mutex_valid(mutex) ? mutex->owner : NULL;
+    ArchSTask* const   owner     = mutex_valid(mutex) ? mutex->owner : NULL;
     arch_irq_restore(irq_state);
     return owner;
 }
@@ -212,9 +212,9 @@ arch_s_mutex_waiter_count(const ArchSMutex* mutex)
     if (!mutex_pointer_valid(mutex))
         return 0U;
     const ArchIrqState irq_state = arch_irq_save();
-    const size_t count = mutex_valid(mutex) ?
-                             arch_s_wait_queue_waiter_count(&mutex->waiters) :
-                             0U;
+    const size_t       count     = mutex_valid(mutex) ?
+                                       arch_s_wait_queue_waiter_count(&mutex->waiters) :
+                                       0U;
     arch_irq_restore(irq_state);
     return count;
 }

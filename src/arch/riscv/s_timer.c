@@ -6,18 +6,18 @@
 #include "s_timer_math.h"
 #include "sbi.h"
 
-#define SIE_STIE (UINT64_C(1) << 5)
+#define SIE_STIE (u64_c(1) << 5)
 
-static u64 timer_interval_ticks;
-static u64 timer_next_deadline;
+static u64          timer_interval_ticks;
+static u64          timer_next_deadline;
 static volatile u64 timer_tick_count;
 static volatile u64 timer_missed_period_count;
-static bool timer_initialized;
-static bool timer_event_driven;
-static u64 timer_previous_interrupt_time;
-static u64 timer_max_lateness_ticks;
-static u64 timer_total_lateness_ticks;
-static u64 timer_max_jitter_ticks;
+static bool         timer_initialized;
+static bool         timer_event_driven;
+static u64          timer_previous_interrupt_time;
+static u64          timer_max_lateness_ticks;
+static u64          timer_total_lateness_ticks;
+static u64          timer_max_jitter_ticks;
 
 static u64
 saturating_add_u64(u64 left, u64 right)
@@ -61,10 +61,10 @@ fail_timer(void)
 {
     (void)program_deadline(UINT64_MAX);
     mask_timer_interrupt();
-    timer_initialized = false;
-    timer_event_driven = false;
+    timer_initialized    = false;
+    timer_event_driven   = false;
     timer_interval_ticks = 0U;
-    timer_next_deadline = 0U;
+    timer_next_deadline  = 0U;
     return false;
 }
 
@@ -90,16 +90,16 @@ arch_s_timer_init(u64 interval_ticks)
     return false;
 #endif
 
-    timer_event_driven = false;
-    timer_interval_ticks = interval_ticks;
-    timer_next_deadline = first_deadline;
+    timer_event_driven            = false;
+    timer_interval_ticks          = interval_ticks;
+    timer_next_deadline           = first_deadline;
     timer_previous_interrupt_time = now;
-    timer_tick_count = 0U;
-    timer_missed_period_count = 0U;
-    timer_max_lateness_ticks = 0U;
-    timer_total_lateness_ticks = 0U;
-    timer_max_jitter_ticks = 0U;
-    timer_initialized = true;
+    timer_tick_count              = 0U;
+    timer_missed_period_count     = 0U;
+    timer_max_lateness_ticks      = 0U;
+    timer_total_lateness_ticks    = 0U;
+    timer_max_jitter_ticks        = 0U;
+    timer_initialized             = true;
     return true;
 }
 
@@ -119,16 +119,16 @@ arch_s_timer_init_deadline(u64 first_deadline)
     (void)program_deadline(UINT64_MAX);
     return false;
 #endif
-    timer_event_driven = true;
-    timer_interval_ticks = 0U;
-    timer_next_deadline = first_deadline;
+    timer_event_driven            = true;
+    timer_interval_ticks          = 0U;
+    timer_next_deadline           = first_deadline;
     timer_previous_interrupt_time = now;
-    timer_tick_count = 0U;
-    timer_missed_period_count = 0U;
-    timer_max_lateness_ticks = 0U;
-    timer_total_lateness_ticks = 0U;
-    timer_max_jitter_ticks = 0U;
-    timer_initialized = true;
+    timer_tick_count              = 0U;
+    timer_missed_period_count     = 0U;
+    timer_max_lateness_ticks      = 0U;
+    timer_total_lateness_ticks    = 0U;
+    timer_max_jitter_ticks        = 0U;
+    timer_initialized             = true;
     return true;
 }
 
@@ -165,7 +165,7 @@ arch_s_timer_handle_interrupt(void)
         timer_total_lateness_ticks =
             saturating_add_u64(timer_total_lateness_ticks, lateness);
         timer_previous_interrupt_time = now;
-        timer_next_deadline = 0U;
+        timer_next_deadline           = 0U;
         ++timer_tick_count;
         return true;
     }
@@ -193,9 +193,9 @@ arch_s_timer_handle_interrupt(void)
         saturating_add_u64(timer_total_lateness_ticks, lateness);
     if (jitter > timer_max_jitter_ticks)
         timer_max_jitter_ticks = jitter;
-    timer_previous_interrupt_time = now;
-    timer_next_deadline = next_deadline;
-    timer_missed_period_count += skipped_periods;
+    timer_previous_interrupt_time  = now;
+    timer_next_deadline            = next_deadline;
+    timer_missed_period_count     += skipped_periods;
     ++timer_tick_count;
     return true;
 }
@@ -208,10 +208,10 @@ arch_s_timer_stop(void)
 
     const bool disarmed = program_deadline(UINT64_MAX);
     mask_timer_interrupt();
-    timer_initialized = false;
-    timer_event_driven = false;
+    timer_initialized    = false;
+    timer_event_driven   = false;
     timer_interval_ticks = 0U;
-    timer_next_deadline = 0U;
+    timer_next_deadline  = 0U;
     return disarmed;
 }
 

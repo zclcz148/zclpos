@@ -13,8 +13,8 @@ memset(void* destination, int byte, size_t count)
 void*
 memcpy(void* destination, const void* source, size_t count)
 {
-    volatile unsigned char* out = destination;
-    const volatile unsigned char* in = source;
+    volatile unsigned char*       out = destination;
+    const volatile unsigned char* in  = source;
     for (size_t i = 0; i < count; ++i)
         out[i] = in[i];
     return destination;

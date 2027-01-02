@@ -15,12 +15,12 @@ arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 
 static _Alignas(16) unsigned char task_stack[1024];
 static _Alignas(16) unsigned char idle_stack[1024];
-static ArchSTask task;
-static ArchSTask idle_task;
+static ArchSTask  task;
+static ArchSTask  idle_task;
 static ArchSMutex mutex;
-static u64 mock_time = UINT64_C(1000);
-static u64 mock_deadline;
-static bool timer_armed;
+static u64        mock_time = u64_c(1000);
+static u64        mock_deadline;
+static bool       timer_armed;
 
 bool
 arch_s_timer_is_armed(void)
@@ -90,21 +90,21 @@ main(void)
                           NULL) ||
         !arch_s_scheduler_add_task(&task) ||
         !arch_s_scheduler_set_idle_task(&idle_task) ||
-        !arch_s_scheduler_enable_edf(UINT64_C(1000), UINT64_C(1000)) ||
-        !arch_s_task_set_reservation(&task, UINT64_C(1000), UINT64_C(1000)))
+        !arch_s_scheduler_enable_edf(u64_c(1000), u64_c(1000)) ||
+        !arch_s_task_set_reservation(&task, u64_c(1000), u64_c(1000)))
         return 1;
     timer_armed = true;
     if (!arch_s_scheduler_enable_timer_preemption() ||
         arch_s_scheduler_first_frame() != &task.context.frame ||
-        mock_deadline != UINT64_C(2000) || !arch_s_mutex_init(&mutex) ||
+        mock_deadline != u64_c(2000) || !arch_s_mutex_init(&mutex) ||
         !arch_s_mutex_try_lock(&mutex) || task.mutexes_held != 1U)
         return 2;
 
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
-    frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
-    frame.sepc = UINT64_C(0x4000);
+    frame.scause  = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5);
+    frame.sepc    = u64_c(0x4000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (u64)(usize)(task_stack + 512U);
+    frame.x[2]    = (u64)(usize)(task_stack + 512U);
     /* A deadline miss while owning a mutex must fail-stop before teardown. */
     if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
         !task.context.valid || arch_s_mutex_owner(&mutex) != &task ||

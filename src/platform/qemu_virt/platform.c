@@ -8,35 +8,35 @@
 #if defined(ZCLPOS_PRIVILEGE_S)
 #error "QEMU virt S-mode clock/console backend is not implemented yet"
 #endif
-#define QEMU_VIRT_UART0_PHYS    ((usize)UINT64_C(0x10000000))
-#define QEMU_VIRT_MTIMECMP_PHYS ((usize)UINT64_C(0x02004000))
-#define QEMU_VIRT_MTIME_PHYS    ((usize)UINT64_C(0x0200bff8))
-#define QEMU_VIRT_TIMEBASE_HZ   UINT64_C(10000000)
+#define QEMU_VIRT_UART0_PHYS    ((usize)u64_c(0x10000000))
+#define QEMU_VIRT_MTIMECMP_PHYS ((usize)u64_c(0x02004000))
+#define QEMU_VIRT_MTIME_PHYS    ((usize)u64_c(0x0200bff8))
+#define QEMU_VIRT_TIMEBASE_HZ   u64_c(10000000)
 
 static const BootVmMmioRegion qemu_virt_mmio_regions[] = {
     {
-        .physical_base = (usize)UINT64_C(0x02000000),
-        .virtual_offset = UINT64_C(0x00000000),
-        .size = UINT64_C(0x00010000),
-        .page_size = SV39_PAGE_4K,
+        .physical_base  = (usize)u64_c(0x02000000),
+        .virtual_offset = u64_c(0x00000000),
+        .size           = u64_c(0x00010000),
+        .page_size      = SV39_PAGE_4K,
     },
     {
-        .physical_base = (usize)UINT64_C(0x0c000000),
-        .virtual_offset = UINT64_C(0x01000000),
-        .size = UINT64_C(0x00600000),
-        .page_size = SV39_PAGE_2M,
+        .physical_base  = (usize)u64_c(0x0c000000),
+        .virtual_offset = u64_c(0x01000000),
+        .size           = u64_c(0x00600000),
+        .page_size      = SV39_PAGE_2M,
     },
     {
-        .physical_base = (usize)UINT64_C(0x10000000),
-        .virtual_offset = UINT64_C(0x02000000),
-        .size = UINT64_C(0x00001000),
-        .page_size = SV39_PAGE_4K,
+        .physical_base  = (usize)u64_c(0x10000000),
+        .virtual_offset = u64_c(0x02000000),
+        .size           = u64_c(0x00001000),
+        .page_size      = SV39_PAGE_4K,
     },
     {
-        .physical_base = (usize)UINT64_C(0x10001000),
-        .virtual_offset = UINT64_C(0x03000000),
-        .size = UINT64_C(0x00008000),
-        .page_size = SV39_PAGE_4K,
+        .physical_base  = (usize)u64_c(0x10001000),
+        .virtual_offset = u64_c(0x03000000),
+        .size           = u64_c(0x00008000),
+        .page_size      = SV39_PAGE_4K,
     },
 };
 
@@ -50,7 +50,7 @@ void
 platform_console_putc(u8 character)
 {
     volatile u8* const uart = (volatile u8*)QEMU_VIRT_UART0_PHYS;
-    *uart = character;
+    *uart                   = character;
 }
 
 u64
@@ -64,7 +64,7 @@ int
 platform_clockevent_set_deadline(u64 absolute_ticks)
 {
     volatile u64* const mtimecmp = (volatile u64*)QEMU_VIRT_MTIMECMP_PHYS;
-    *mtimecmp = absolute_ticks;
+    *mtimecmp                    = absolute_ticks;
     return 0;
 }
 

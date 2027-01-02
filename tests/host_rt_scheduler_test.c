@@ -8,7 +8,7 @@ static void
 test_admission(void)
 {
     RtScheduler scheduler;
-    rt_scheduler_init(&scheduler, 2, 1000, UINT64_C(1) << 32);
+    rt_scheduler_init(&scheduler, 2, 1000, u64_c(1) << 32);
     assert(scheduler.initialized);
     assert(rt_scheduler_reserve(&scheduler, 0, 1000, 300, 1000) ==
            RT_SCHEDULER_OK);
@@ -107,7 +107,7 @@ test_release_catchup_and_deadline_miss(void)
     assert(scheduler.tasks[0].job_active);
 
     const u64 missed = rt_scheduler_refresh(&scheduler, 1400);
-    assert(missed == ((UINT64_C(1) << 0) | (UINT64_C(1) << 1)));
+    assert(missed == ((u64_c(1) << 0) | (u64_c(1) << 1)));
     assert(scheduler.tasks[0].deadline_misses == 1);
     assert(!scheduler.tasks[0].used);
     assert(!scheduler.tasks[1].used);
