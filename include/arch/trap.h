@@ -11,19 +11,19 @@
  * aligned in size.
  */
 typedef struct {
-    uint64_t x[32];
-    uint64_t sepc;
-    uint64_t sstatus;
-    uint64_t scause;
-    uint64_t stval;
+        uint64_t x[32];
+        uint64_t sepc;
+        uint64_t sstatus;
+        uint64_t scause;
+        uint64_t stval;
 } ArchSTrapFrame;
 
-#define ARCH_S_TRAP_FRAME_SIZE 288U
+#define ARCH_S_TRAP_FRAME_SIZE      288U
 #define ARCH_S_TRAP_FRAME_ALIGNMENT 16U
-#define ARCH_S_TRAP_INTERRUPT_BIT (UINT64_C(1) << 63)
-#define ARCH_S_STATUS_SPIE (UINT64_C(1) << 5)
-#define ARCH_S_STATUS_SPP (UINT64_C(1) << 8)
-#define ARCH_S_INITIAL_STATUS ARCH_S_STATUS_SPP
+#define ARCH_S_TRAP_INTERRUPT_BIT   (UINT64_C(1) << 63)
+#define ARCH_S_STATUS_SPIE          (UINT64_C(1) << 5)
+#define ARCH_S_STATUS_SPP           (UINT64_C(1) << 8)
+#define ARCH_S_INITIAL_STATUS       ARCH_S_STATUS_SPP
 
 _Static_assert(sizeof(ArchSTrapFrame) == ARCH_S_TRAP_FRAME_SIZE,
                "S-mode trap frame size mismatch");
@@ -50,8 +50,8 @@ _Static_assert(offsetof(ArchSTrapFrame, stval) == 280U,
  * save it here before a scheduler retains it beyond the current trap.
  */
 typedef struct {
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame;
-    bool valid;
+        _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame;
+        bool valid;
 } ArchSTrapTaskContext;
 
 _Static_assert(offsetof(ArchSTrapTaskContext, frame) == 0U,
@@ -110,7 +110,6 @@ bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
 /* Copy a live 16-byte-aligned per-hart trap frame into task-owned storage. */
 bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
                                    const ArchSTrapFrame* frame);
-ArchSTrapFrame* arch_s_trap_task_context_frame(
-    ArchSTrapTaskContext* context);
+ArchSTrapFrame* arch_s_trap_task_context_frame(ArchSTrapTaskContext* context);
 
 #endif

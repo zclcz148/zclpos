@@ -5,14 +5,14 @@
 #include <stddef.h>
 
 #define SLAB_MAX_OBJECT_SIZE 1024U
-#define SLAB_CLASS_COUNT 7U
+#define SLAB_CLASS_COUNT     7U
 
 typedef struct {
-    size_t pages;
-    size_t slabs;
-    size_t allocated_objects;
-    size_t capacity_objects;
-    size_t allocation_failures;
+        size_t pages;
+        size_t slabs;
+        size_t allocated_objects;
+        size_t capacity_objects;
+        size_t allocation_failures;
 } SlabInfo;
 
 bool slab_init(void);

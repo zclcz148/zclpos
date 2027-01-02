@@ -13,15 +13,15 @@ typedef void (*ArchSTaskEntry)(void* argument);
 typedef struct ArchSWaitQueue ArchSWaitQueue;
 
 typedef enum {
-    ARCH_S_TASK_UNUSED = 0,
-    ARCH_S_TASK_CREATED,
-    ARCH_S_TASK_READY,
-    ARCH_S_TASK_RUNNING,
-    ARCH_S_TASK_BLOCKED,
-    ARCH_S_TASK_WAITING,
-    ARCH_S_TASK_IDLE_READY,
-    ARCH_S_TASK_IDLE_RUNNING,
-    ARCH_S_TASK_DEAD
+        ARCH_S_TASK_UNUSED = 0,
+        ARCH_S_TASK_CREATED,
+        ARCH_S_TASK_READY,
+        ARCH_S_TASK_RUNNING,
+        ARCH_S_TASK_BLOCKED,
+        ARCH_S_TASK_WAITING,
+        ARCH_S_TASK_IDLE_READY,
+        ARCH_S_TASK_IDLE_RUNNING,
+        ARCH_S_TASK_DEAD
 } ArchSTaskState;
 
 /*
@@ -32,31 +32,31 @@ typedef enum {
  * disabled; enable timer preemption only after the timer backend is armed.
  */
 typedef struct ArchSTask {
-    ArchSTrapTaskContext context;
-    uintptr_t stack_base;
-    size_t stack_size;
-    ArchSTaskState state;
-    struct ArchSTask* next;
-    /* Saturating runtime diagnostics; updated only with SIE disabled. */
-    uint64_t dispatch_count;
-    uint64_t runtime_ticks;
-    uint64_t max_run_ticks;
-    uint64_t run_start_time;
-    bool run_time_valid;
-    size_t scheduler_id;
-    /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
-    size_t mutexes_held;
-    /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
-    ArchSWaitQueue* wait_queue;
-    struct ArchSTask* wait_next;
+        ArchSTrapTaskContext context;
+        uintptr_t stack_base;
+        size_t stack_size;
+        ArchSTaskState state;
+        struct ArchSTask* next;
+        /* Saturating runtime diagnostics; updated only with SIE disabled. */
+        uint64_t dispatch_count;
+        uint64_t runtime_ticks;
+        uint64_t max_run_ticks;
+        uint64_t run_start_time;
+        bool run_time_valid;
+        size_t scheduler_id;
+        /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
+        size_t mutexes_held;
+        /* Intrusive FIFO wait-queue linkage; NULL means not queued. */
+        ArchSWaitQueue* wait_queue;
+        struct ArchSTask* wait_next;
 } ArchSTask;
 
 /* Caller-owned queue; its storage must outlive every blocked waiter. */
 struct ArchSWaitQueue {
-    ArchSTask* head;
-    ArchSTask* tail;
-    size_t waiter_count;
-    uint64_t magic;
+        ArchSTask* head;
+        ArchSTask* tail;
+        size_t waiter_count;
+        uint64_t magic;
 };
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
@@ -64,11 +64,11 @@ _Static_assert(offsetof(ArchSTask, context) == 0U,
 _Static_assert(_Alignof(ArchSTask) >= ARCH_S_TRAP_FRAME_ALIGNMENT,
                "S-mode task control block must preserve frame alignment");
 
-#define ARCH_S_TASK_TRAP_MAGIC UINT64_C(0x5a434c50) /* "ZCLP" */
-#define ARCH_S_TASK_SYSCALL_YIELD UINT64_C(0) /* a6 */
-#define ARCH_S_TASK_SYSCALL_EXIT  UINT64_C(1) /* a6 */
+#define ARCH_S_TASK_TRAP_MAGIC           UINT64_C(0x5a434c50) /* "ZCLP" */
+#define ARCH_S_TASK_SYSCALL_YIELD        UINT64_C(0) /* a6 */
+#define ARCH_S_TASK_SYSCALL_EXIT         UINT64_C(1) /* a6 */
 #define ARCH_S_TASK_SYSCALL_JOB_COMPLETE UINT64_C(2) /* a6 */
-#define ARCH_S_TASK_SYSCALL_BLOCK UINT64_C(3) /* a6 */
+#define ARCH_S_TASK_SYSCALL_BLOCK        UINT64_C(3) /* a6 */
 
 /* Initialize caller-owned task storage with a supplied stack and entry. */
 bool arch_s_task_init(ArchSTask* task, void* stack, size_t stack_size,
@@ -95,7 +95,8 @@ void arch_s_task_job_complete(void);
 /*
  * Initialize a zero-initialized caller-owned FIFO wait queue once before
  * publishing it (for example: ArchSWaitQueue queue = {0};). Reinitialization
- * is rejected, and storage must remain alive until waiter_count returns to zero.
+ * is rejected, and storage must remain alive until waiter_count returns to
+ * zero.
  */
 bool arch_s_wait_queue_init(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue);
@@ -111,7 +112,8 @@ void arch_s_task_block(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_wake_one(ArchSWaitQueue* queue);
 size_t arch_s_wait_queue_wake_all(ArchSWaitQueue* queue);
 
-/* Add a CREATED task before scheduler start; duplicate insertion is rejected. */
+/* Add a CREATED task before scheduler start; duplicate insertion is rejected.
+ */
 bool arch_s_scheduler_add_task(ArchSTask* task);
 
 /* Optional idle task; it is selected only when no ordinary task is READY. */
@@ -142,6 +144,5 @@ void arch_s_task_yield(void);
 
 /* Installed as the initial task's ra; task return is treated as task exit. */
 _Noreturn void arch_s_task_exit_trampoline(void);
-
 
 #endif

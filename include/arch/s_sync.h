@@ -13,18 +13,19 @@
  * reinitialize after init. Storage must outlive all tasks that may wait on it.
  */
 typedef struct {
-    ArchSWaitQueue waiters;
-    size_t count;
-    uint64_t magic;
+        ArchSWaitQueue waiters;
+        size_t count;
+        uint64_t magic;
 } ArchSSemaphore;
 
 typedef struct {
-    ArchSWaitQueue waiters;
-    ArchSTask* owner;
-    uint64_t magic;
+        ArchSWaitQueue waiters;
+        ArchSTask* owner;
+        uint64_t magic;
 } ArchSMutex;
 
-/* Counting semaphore. wait() is task-context only; post() may wake one waiter. */
+/* Counting semaphore. wait() is task-context only; post() may wake one waiter.
+ */
 bool arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count);
 bool arch_s_semaphore_try_wait(ArchSSemaphore* semaphore);
 bool arch_s_semaphore_wait(ArchSSemaphore* semaphore);
