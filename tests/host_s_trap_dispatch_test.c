@@ -1,3 +1,4 @@
+#include "types.h"
 #include "arch/trap.h"
 
 #include <stdio.h>
@@ -6,23 +7,26 @@ static unsigned int interrupt_calls;
 static unsigned int exception_calls;
 static _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame selected_frame;
 
-ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
+ArchSTrapFrame*
+arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
 {
     ++interrupt_calls;
     if (frame->scause == (ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5)))
         return &selected_frame; /* Simulate scheduler selecting another task. */
     if (frame->scause == (ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(7)))
-        return (ArchSTrapFrame*)((uintptr_t)frame + sizeof(uint64_t));
+        return (ArchSTrapFrame*)((usize)frame + sizeof(u64));
     return frame;
 }
 
-ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
+ArchSTrapFrame*
+arch_s_trap_handle_exception(ArchSTrapFrame* frame)
 {
     ++exception_calls;
     return frame;
 }
 
-int main(void)
+int
+main(void)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
 

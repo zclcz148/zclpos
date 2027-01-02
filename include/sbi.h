@@ -2,7 +2,7 @@
 #define ZCLPOS_SBI_H
 
 #include <stdbool.h>
-#include <stdint.h>
+#include "types.h"
 
 typedef struct {
     long error;
@@ -32,18 +32,20 @@ enum {
 #define SBI_TIME_SET_TIMER        UINT64_C(0)
 
 /* Call only from S-mode (or U-mode when explicitly permitted by the SEE). */
-SbiRet sbi_ecall(uint64_t extension_id,
-                 uint64_t function_id,
-                 uint64_t arg0,
-                 uint64_t arg1,
-                 uint64_t arg2,
-                 uint64_t arg3,
-                 uint64_t arg4,
-                 uint64_t arg5);
+SbiRet sbi_ecall(u64 extension_id,
+                 u64 function_id,
+                 u64 arg0,
+                 u64 arg1,
+                 u64 arg2,
+                 u64 arg3,
+                 u64 arg4,
+                 u64 arg5);
 SbiRet sbi_get_spec_version(void);
-SbiRet sbi_probe_extension(uint64_t extension_id);
-SbiRet sbi_set_timer(uint64_t absolute_time);
 
-bool sbi_is_extension_available(uint64_t extension_id);
+SbiRet sbi_probe_extension(u64 extension_id);
+
+SbiRet sbi_set_timer(u64 absolute_time);
+
+bool sbi_is_extension_available(u64 extension_id);
 
 #endif

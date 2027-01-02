@@ -66,39 +66,39 @@ $(BUILD)/exception_test.o: tests/asm/exception_recovery.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 
-$(BUILD)/arch_irq.o: src/arch/riscv/irq.c include/arch/irq.h | $(BUILD)
+$(BUILD)/arch_irq.o: src/arch/riscv/irq.c include/types.h include/arch/irq.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/sbi.o: src/sbi.c include/sbi.h | $(BUILD)
+$(BUILD)/sbi.o: src/sbi.c include/types.h include/sbi.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/platform.o: src/platform/$(PLATFORM)/platform.c include/platform.h \
+$(BUILD)/platform.o: src/platform/$(PLATFORM)/platform.c include/types.h include/platform.h \
                        include/boot_vm.h include/sv39.h include/vm_layout.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/memory.o: src/memory.c include/memory.h | $(BUILD)
+$(BUILD)/memory.o: src/memory.c include/types.h include/memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/sv39.o: src/sv39.c include/sv39.h include/memory.h include/arch/irq.h | $(BUILD)
+$(BUILD)/sv39.o: src/sv39.c include/types.h include/sv39.h include/memory.h include/arch/irq.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/boot_vm.o: src/boot_vm.c include/boot_vm.h include/sv39.h \
+$(BUILD)/boot_vm.o: src/boot_vm.c include/types.h include/boot_vm.h include/sv39.h \
                     include/memory.h include/vm_layout.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/heap.o: src/heap.c include/heap.h include/memory.h include/slab.h include/arch/irq.h | $(BUILD)
+$(BUILD)/heap.o: src/heap.c include/types.h include/heap.h include/memory.h include/slab.h include/arch/irq.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/slab.o: src/slab.c include/slab.h include/memory.h include/arch/irq.h | $(BUILD)
+$(BUILD)/slab.o: src/slab.c include/types.h include/slab.h include/memory.h include/arch/irq.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/memops.o: src/memops.c include/memops.h | $(BUILD)
+$(BUILD)/memops.o: src/memops.c include/types.h include/memops.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/rt_scheduler.o: src/rt_scheduler.c include/rt_scheduler.h | $(BUILD)
+$(BUILD)/rt_scheduler.o: src/rt_scheduler.c include/types.h include/rt_scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/main.o: src/main.c include/memory.h include/heap.h include/memops.h \
+$(BUILD)/main.o: src/main.c include/types.h include/memory.h include/heap.h include/memops.h \
                  include/slab.h include/sv39.h include/boot_vm.h \
                  include/arch/irq.h include/platform.h include/rt_scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -DOS_BUILD_TAG='"$(BUILD_TAG)"' \
@@ -290,19 +290,19 @@ test-qemu:
 $(BUILD)/strap.o: arch/riscv/mode_s/trap.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/s_trap_link_stub.o: tests/s_trap_link_stub.c include/arch/trap.h | $(BUILD)
+$(BUILD)/s_trap_link_stub.o: tests/s_trap_link_stub.c include/types.h include/arch/trap.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
 check-s-trap-asm: $(BUILD)/strap.o
 
 # Compile the real S-mode C dispatcher separately; it is not part of M-mode.
-$(BUILD)/strap_handler.o: src/arch/riscv/strap.c include/arch/trap.h | $(BUILD)
+$(BUILD)/strap_handler.o: src/arch/riscv/strap.c include/types.h include/arch/trap.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/s_task.o: src/arch/riscv/s_task.c include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h include/rt_scheduler.h | $(BUILD)
+$(BUILD)/s_task.o: src/arch/riscv/s_task.c include/types.h include/arch/s_task.h include/arch/s_timer.h include/arch/trap.h include/rt_scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
-$(BUILD)/s_timer.o: src/arch/riscv/s_timer.c include/arch/s_timer.h include/sbi.h | $(BUILD)
+$(BUILD)/s_timer.o: src/arch/riscv/s_timer.c include/types.h include/arch/s_timer.h include/sbi.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
 
 check-s-trap-handler: $(BUILD)/strap_handler.o $(BUILD)/s_task.o $(BUILD)/s_timer.o $(BUILD)/sbi.o $(BUILD)/strap.o

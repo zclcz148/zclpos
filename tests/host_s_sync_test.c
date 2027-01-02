@@ -1,10 +1,12 @@
+#include "types.h"
 #include "arch/s_sync.h"
 #include "arch/s_timer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-_Noreturn void arch_s_trap_start_first_task(ArchSTrapFrame* frame)
+_Noreturn void
+arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 {
     (void)frame;
     abort();
@@ -20,68 +22,77 @@ static ArchSSemaphore semaphore;
 static ArchSSemaphore overflow_semaphore;
 static ArchSMutex mutex;
 
-bool arch_s_timer_set_deadline(uint64_t deadline)
+bool
+arch_s_timer_set_deadline(u64 deadline)
 {
     return deadline != 0U;
 }
 
-bool arch_s_timer_is_armed(void)
+bool
+arch_s_timer_is_armed(void)
 {
     return false;
 }
 
-bool arch_s_timer_handle_interrupt(void)
+bool
+arch_s_timer_handle_interrupt(void)
 {
     return false;
 }
 
-bool arch_s_timer_stop(void)
+bool
+arch_s_timer_stop(void)
 {
     return false;
 }
 
-bool arch_s_timer_read_time(uint64_t* value)
+bool
+arch_s_timer_read_time(u64* value)
 {
     (void)value;
     return false;
 }
 
-uint64_t arch_s_timer_ticks(void)
+u64
+arch_s_timer_ticks(void)
 {
     return 0U;
 }
 
-static void task_entry(void* argument)
+static void
+task_entry(void* argument)
 {
     (void)argument;
 }
 
 static ArchSTrapFrame
-make_service_frame(uint64_t service, uint64_t pc, uintptr_t sp)
+make_service_frame(u64 service, u64 pc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
     frame.scause = UINT64_C(3);
     frame.sepc = pc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2] = (uint64_t)sp;
+    frame.x[2] = (u64)sp;
     frame.x[16] = service;
     frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
-static bool block_current_on(ArchSWaitQueue* queue,
-                             uint64_t pc,
-                             uintptr_t stack_pointer,
-                             ArchSTrapFrame** next_frame)
+static bool
+block_current_on(ArchSWaitQueue* queue,
+                 u64 pc,
+                 usize stack_pointer,
+                 ArchSTrapFrame** next_frame)
 {
     ArchSTrapFrame frame =
         make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK, pc, stack_pointer);
-    frame.x[10] = (uint64_t)(uintptr_t)queue;
+    frame.x[10] = (u64)(usize)queue;
     *next_frame = s_trap_handler(&frame);
     return *next_frame != NULL;
 }
 
-int main(void)
+int
+main(void)
 {
     if (!arch_s_scheduler_init() ||
         !arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry, NULL) ||
@@ -116,7 +127,7 @@ int main(void)
     ArchSTrapFrame* next_frame = NULL;
     if (!block_current_on(&semaphore.waiters,
                           UINT64_C(0x1000),
-                          (uintptr_t)(stack_a + 512U),
+                          (usize)(stack_a + 512U),
                           &next_frame) ||
         next_frame != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_BLOCKED ||
@@ -136,7 +147,7 @@ int main(void)
     /* Return to A, then exercise mutex ownership and recursive rejection. */
     ArchSTrapFrame frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
                                               UINT64_C(0x2000),
-                                              (uintptr_t)(stack_b + 512U));
+                                              (usize)(stack_b + 512U));
     if (s_trap_handler(&frame) != &task_a.context.frame ||
         arch_s_scheduler_current_task() != &task_a)
         return 6;
@@ -147,14 +158,14 @@ int main(void)
     /* B attempts to acquire the held mutex and is queued; A unlocks it. */
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
                                UINT64_C(0x3000),
-                               (uintptr_t)(stack_a + 512U));
+                               (usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         arch_s_scheduler_current_task() != &task_b)
         return 8;
     next_frame = NULL;
     if (!block_current_on(&mutex.waiters,
                           UINT64_C(0x4000),
-                          (uintptr_t)(stack_b + 512U),
+                          (usize)(stack_b + 512U),
                           &next_frame) ||
         next_frame != &task_a.context.frame ||
         task_b.state != ARCH_S_TASK_BLOCKED ||
@@ -173,7 +184,7 @@ int main(void)
         return 11;
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
                                UINT64_C(0x5000),
-                               (uintptr_t)(stack_a + 512U));
+                               (usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         arch_s_scheduler_current_task() != &task_b ||
         !arch_s_mutex_try_lock(&mutex) ||
@@ -187,7 +198,7 @@ int main(void)
         return 13;
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_EXIT,
                                UINT64_C(0x6000),
-                               (uintptr_t)(stack_b + 512U));
+                               (usize)(stack_b + 512U));
     if (s_trap_handler(&frame) != NULL || task_b.state != ARCH_S_TASK_RUNNING ||
         arch_s_mutex_owner(&mutex) != &task_b || task_b.mutexes_held != 1U)
         return 14;

@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 /* Privilege- and platform-neutral, single-hart implicit-deadline EDF core. */
 enum {
@@ -22,23 +22,23 @@ typedef struct {
     bool job_active;
     /* A blocked task keeps its job and deadline, but is not dispatchable. */
     bool runnable;
-    uint64_t period;
-    uint64_t budget;
-    uint64_t relative_deadline;
-    uint64_t next_release;
-    uint64_t absolute_deadline;
-    uint64_t remaining_budget;
-    uint64_t released_jobs;
-    uint64_t completed_jobs;
-    uint64_t deadline_misses;
-    uint64_t budget_exhaustions;
+    u64 period;
+    u64 budget;
+    u64 relative_deadline;
+    u64 next_release;
+    u64 absolute_deadline;
+    u64 remaining_budget;
+    u64 released_jobs;
+    u64 completed_jobs;
+    u64 deadline_misses;
+    u64 budget_exhaustions;
 } RtReservation;
 
 typedef struct {
     size_t task_count;
-    uint64_t capacity_permille;
-    uint64_t period_max;
-    uint64_t last_account;
+    u64 capacity_permille;
+    u64 period_max;
+    u64 last_account;
     bool initialized;
     bool active;
     RtReservation tasks[RT_SCHEDULER_MAX_TASKS];
@@ -46,22 +46,25 @@ typedef struct {
 
 void rt_scheduler_init(RtScheduler* scheduler,
                        size_t task_count,
-                       uint64_t capacity_permille,
-                       uint64_t period_max);
-uint64_t rt_scheduler_charge_permille(uint64_t budget, uint64_t period);
-uint64_t rt_scheduler_utilization(const RtScheduler* scheduler);
+                       u64 capacity_permille,
+                       u64 period_max);
+u64 rt_scheduler_charge_permille(u64 budget, u64 period);
+
+u64 rt_scheduler_utilization(const RtScheduler* scheduler);
+
 RtSchedulerResult rt_scheduler_reserve(RtScheduler* scheduler,
                                        size_t task_id,
-                                       uint64_t period,
-                                       uint64_t budget,
-                                       uint64_t relative_deadline);
+                                       u64 period,
+                                       u64 budget,
+                                       u64 relative_deadline);
 bool rt_scheduler_all_reserved(const RtScheduler* scheduler);
-RtSchedulerResult rt_scheduler_start(RtScheduler* scheduler, uint64_t now);
-void rt_scheduler_account(RtScheduler* scheduler,
-                          size_t current_task,
-                          uint64_t now);
+
+RtSchedulerResult rt_scheduler_start(RtScheduler* scheduler, u64 now);
+
+void rt_scheduler_account(RtScheduler* scheduler, size_t current_task, u64 now);
+
 RtSchedulerResult
-rt_scheduler_complete(RtScheduler* scheduler, size_t task_id, uint64_t now);
+rt_scheduler_complete(RtScheduler* scheduler, size_t task_id, u64 now);
 
 /* Temporarily exclude an admitted, active job from EDF selection. */
 RtSchedulerResult rt_scheduler_set_runnable(RtScheduler* scheduler,
@@ -69,7 +72,7 @@ RtSchedulerResult rt_scheduler_set_runnable(RtScheduler* scheduler,
                                             bool runnable);
 
 /* Returns a bit mask of task IDs whose jobs missed their deadline. */
-uint64_t rt_scheduler_refresh(RtScheduler* scheduler, uint64_t now);
+u64 rt_scheduler_refresh(RtScheduler* scheduler, u64 now);
 
 /* task_count is the idle-task sentinel. */
 size_t rt_scheduler_pick(const RtScheduler* scheduler,
@@ -77,9 +80,9 @@ size_t rt_scheduler_pick(const RtScheduler* scheduler,
                          bool voluntary_yield);
 
 /* Returns the earliest release/budget event, bounded by minimum_quantum. */
-uint64_t rt_scheduler_next_event(const RtScheduler* scheduler,
-                                 uint64_t now,
-                                 size_t next_task,
-                                 uint64_t minimum_quantum);
+u64 rt_scheduler_next_event(const RtScheduler* scheduler,
+                            u64 now,
+                            size_t next_task,
+                            u64 minimum_quantum);
 
 #endif

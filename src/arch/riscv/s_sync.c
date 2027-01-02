@@ -1,3 +1,4 @@
+#include "types.h"
 #include "arch/s_sync.h"
 
 #include "arch/irq.h"
@@ -5,30 +6,35 @@
 #define ARCH_S_SEMAPHORE_MAGIC UINT64_C(0x5a434c5053454d41) /* ZCLPSEMA */
 #define ARCH_S_MUTEX_MAGIC     UINT64_C(0x5a434c504d555458) /* ZCLPMUTX */
 
-static bool semaphore_pointer_valid(const ArchSSemaphore* semaphore)
+static bool
+semaphore_pointer_valid(const ArchSSemaphore* semaphore)
 {
     return semaphore != NULL &&
-           (((uintptr_t)semaphore & (_Alignof(ArchSSemaphore) - 1U)) == 0U);
+           (((usize)semaphore & (_Alignof(ArchSSemaphore) - 1U)) == 0U);
 }
 
-static bool semaphore_valid(const ArchSSemaphore* semaphore)
+static bool
+semaphore_valid(const ArchSSemaphore* semaphore)
 {
     return semaphore_pointer_valid(semaphore) &&
            semaphore->magic == ARCH_S_SEMAPHORE_MAGIC;
 }
 
-static bool mutex_pointer_valid(const ArchSMutex* mutex)
+static bool
+mutex_pointer_valid(const ArchSMutex* mutex)
 {
     return mutex != NULL &&
-           (((uintptr_t)mutex & (_Alignof(ArchSMutex) - 1U)) == 0U);
+           (((usize)mutex & (_Alignof(ArchSMutex) - 1U)) == 0U);
 }
 
-static bool mutex_valid(const ArchSMutex* mutex)
+static bool
+mutex_valid(const ArchSMutex* mutex)
 {
     return mutex_pointer_valid(mutex) && mutex->magic == ARCH_S_MUTEX_MAGIC;
 }
 
-bool arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count)
+bool
+arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count)
 {
     if (!semaphore_pointer_valid(semaphore))
         return false;
@@ -42,7 +48,8 @@ bool arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count)
     return queue_ready;
 }
 
-bool arch_s_semaphore_try_wait(ArchSSemaphore* semaphore)
+bool
+arch_s_semaphore_try_wait(ArchSSemaphore* semaphore)
 {
     if (!semaphore_pointer_valid(semaphore))
         return false;
@@ -54,7 +61,8 @@ bool arch_s_semaphore_try_wait(ArchSSemaphore* semaphore)
     return acquired;
 }
 
-bool arch_s_semaphore_wait(ArchSSemaphore* semaphore)
+bool
+arch_s_semaphore_wait(ArchSSemaphore* semaphore)
 {
     if (!semaphore_pointer_valid(semaphore))
         return false;
@@ -77,7 +85,8 @@ bool arch_s_semaphore_wait(ArchSSemaphore* semaphore)
     }
 }
 
-bool arch_s_semaphore_post(ArchSSemaphore* semaphore)
+bool
+arch_s_semaphore_post(ArchSSemaphore* semaphore)
 {
     if (!semaphore_pointer_valid(semaphore))
         return false;
@@ -92,7 +101,8 @@ bool arch_s_semaphore_post(ArchSSemaphore* semaphore)
     return true;
 }
 
-size_t arch_s_semaphore_waiter_count(const ArchSSemaphore* semaphore)
+size_t
+arch_s_semaphore_waiter_count(const ArchSSemaphore* semaphore)
 {
     if (!semaphore_pointer_valid(semaphore))
         return 0U;
@@ -105,7 +115,8 @@ size_t arch_s_semaphore_waiter_count(const ArchSSemaphore* semaphore)
     return count;
 }
 
-bool arch_s_mutex_init(ArchSMutex* mutex)
+bool
+arch_s_mutex_init(ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return false;
@@ -119,7 +130,8 @@ bool arch_s_mutex_init(ArchSMutex* mutex)
     return queue_ready;
 }
 
-bool arch_s_mutex_try_lock(ArchSMutex* mutex)
+bool
+arch_s_mutex_try_lock(ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return false;
@@ -136,7 +148,8 @@ bool arch_s_mutex_try_lock(ArchSMutex* mutex)
     return acquired;
 }
 
-bool arch_s_mutex_lock(ArchSMutex* mutex)
+bool
+arch_s_mutex_lock(ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return false;
@@ -163,7 +176,8 @@ bool arch_s_mutex_lock(ArchSMutex* mutex)
     }
 }
 
-bool arch_s_mutex_unlock(ArchSMutex* mutex)
+bool
+arch_s_mutex_unlock(ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return false;
@@ -181,7 +195,8 @@ bool arch_s_mutex_unlock(ArchSMutex* mutex)
     return true;
 }
 
-ArchSTask* arch_s_mutex_owner(const ArchSMutex* mutex)
+ArchSTask*
+arch_s_mutex_owner(const ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return NULL;
@@ -191,7 +206,8 @@ ArchSTask* arch_s_mutex_owner(const ArchSMutex* mutex)
     return owner;
 }
 
-size_t arch_s_mutex_waiter_count(const ArchSMutex* mutex)
+size_t
+arch_s_mutex_waiter_count(const ArchSMutex* mutex)
 {
     if (!mutex_pointer_valid(mutex))
         return 0U;

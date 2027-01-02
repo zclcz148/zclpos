@@ -1,7 +1,8 @@
 #include "memops.h"
 
 /* Minimal byte-wise memory primitives for freestanding M- and S-mode images. */
-void* memset(void* destination, int byte, size_t count)
+void*
+memset(void* destination, int byte, size_t count)
 {
     volatile unsigned char* out = destination;
     for (size_t i = 0; i < count; ++i)
@@ -9,7 +10,8 @@ void* memset(void* destination, int byte, size_t count)
     return destination;
 }
 
-void* memcpy(void* destination, const void* source, size_t count)
+void*
+memcpy(void* destination, const void* source, size_t count)
 {
     volatile unsigned char* out = destination;
     const volatile unsigned char* in = source;

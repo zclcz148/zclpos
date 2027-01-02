@@ -1,10 +1,11 @@
 #include "rt_scheduler.h"
 
 #include <assert.h>
-#include <stdint.h>
+#include "types.h"
 #include <stdio.h>
 
-static void test_admission(void)
+static void
+test_admission(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, UINT64_C(1) << 32);
@@ -31,7 +32,8 @@ static void test_admission(void)
     assert(!invalid.initialized);
 }
 
-static void test_edf_accounting_and_completion(void)
+static void
+test_edf_accounting_and_completion(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, 10000);
@@ -67,7 +69,8 @@ static void test_edf_accounting_and_completion(void)
     assert(rt_scheduler_complete(&scheduler, 1, 301) == RT_SCHEDULER_EINVAL);
 }
 
-static void test_budget_exhaustion_and_idle(void)
+static void
+test_budget_exhaustion_and_idle(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 1, 1000, 10000);
@@ -84,7 +87,8 @@ static void test_budget_exhaustion_and_idle(void)
     assert(rt_scheduler_next_event(&scheduler, 101, 1, 0) == 1000);
 }
 
-static void test_release_catchup_and_deadline_miss(void)
+static void
+test_release_catchup_and_deadline_miss(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, 10000);
@@ -102,20 +106,21 @@ static void test_release_catchup_and_deadline_miss(void)
     assert(scheduler.tasks[0].absolute_deadline == 1400);
     assert(scheduler.tasks[0].job_active);
 
-    const uint64_t missed = rt_scheduler_refresh(&scheduler, 1400);
+    const u64 missed = rt_scheduler_refresh(&scheduler, 1400);
     assert(missed == ((UINT64_C(1) << 0) | (UINT64_C(1) << 1)));
     assert(scheduler.tasks[0].deadline_misses == 1);
     assert(!scheduler.tasks[0].used);
     assert(!scheduler.tasks[1].used);
 }
 
-static void test_timer_event_and_wraparound(void)
+static void
+test_timer_event_and_wraparound(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 1, 1000, 10000);
     assert(rt_scheduler_reserve(&scheduler, 0, 100, 20, 100) ==
            RT_SCHEDULER_OK);
-    const uint64_t start = UINT64_MAX - 49;
+    const u64 start = UINT64_MAX - 49;
     assert(rt_scheduler_start(&scheduler, start) == RT_SCHEDULER_OK);
     assert(rt_scheduler_next_event(&scheduler, start, 0, 50) == start + 20);
     assert(rt_scheduler_next_event(&scheduler, start + 10, 0, 50) ==
@@ -124,7 +129,8 @@ static void test_timer_event_and_wraparound(void)
            start + 100);
 }
 
-int main(void)
+int
+main(void)
 {
     test_admission();
     test_edf_accounting_and_completion();

@@ -42,6 +42,8 @@ BinPackArguments: false
 AllowAllArgumentsOnNextLine: false
 BinPackParameters: false
 AllowAllParametersOfDeclarationOnNextLine: false
+AlwaysBreakAfterReturnType: AllDefinitions
+BreakAfterAttributes: Always
 
 PointerAlignment: Left
 DerivePointerAlignment: false

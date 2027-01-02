@@ -1,3 +1,4 @@
+#include "types.h"
 #include "arch/s_task.h"
 #include "arch/s_sync.h"
 #include "arch/s_timer.h"
@@ -5,7 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-_Noreturn void arch_s_trap_start_first_task(ArchSTrapFrame* frame)
+_Noreturn void
+arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 {
     (void)frame;
     abort();
@@ -16,16 +18,18 @@ static _Alignas(16) unsigned char idle_stack[1024];
 static ArchSTask task;
 static ArchSTask idle_task;
 static ArchSMutex mutex;
-static uint64_t mock_time = UINT64_C(1000);
-static uint64_t mock_deadline;
+static u64 mock_time = UINT64_C(1000);
+static u64 mock_deadline;
 static bool timer_armed;
 
-bool arch_s_timer_is_armed(void)
+bool
+arch_s_timer_is_armed(void)
 {
     return timer_armed;
 }
 
-bool arch_s_timer_set_deadline(uint64_t deadline)
+bool
+arch_s_timer_set_deadline(u64 deadline)
 {
     if (!timer_armed || deadline <= mock_time)
         return false;
@@ -33,7 +37,8 @@ bool arch_s_timer_set_deadline(uint64_t deadline)
     return true;
 }
 
-bool arch_s_timer_handle_interrupt(void)
+bool
+arch_s_timer_handle_interrupt(void)
 {
     if (!timer_armed || mock_deadline <= mock_time)
         return false;
@@ -41,7 +46,8 @@ bool arch_s_timer_handle_interrupt(void)
     return true;
 }
 
-bool arch_s_timer_read_time(uint64_t* value)
+bool
+arch_s_timer_read_time(u64* value)
 {
     if (value == NULL)
         return false;
@@ -49,23 +55,27 @@ bool arch_s_timer_read_time(uint64_t* value)
     return true;
 }
 
-bool arch_s_timer_stop(void)
+bool
+arch_s_timer_stop(void)
 {
     timer_armed = false;
     return true;
 }
 
-uint64_t arch_s_timer_ticks(void)
+u64
+arch_s_timer_ticks(void)
 {
     return 1U;
 }
 
-static void task_entry(void* argument)
+static void
+task_entry(void* argument)
 {
     (void)argument;
 }
 
-int main(void)
+int
+main(void)
 {
     if (!arch_s_scheduler_init() ||
         !arch_s_task_init(&task,
@@ -94,7 +104,7 @@ int main(void)
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = UINT64_C(0x4000);
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (uint64_t)(uintptr_t)(task_stack + 512U);
+    frame.x[2] = (u64)(usize)(task_stack + 512U);
     /* A deadline miss while owning a mutex must fail-stop before teardown. */
     if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
         !task.context.valid || arch_s_mutex_owner(&mutex) != &task ||

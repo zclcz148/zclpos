@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 #define PAGE_SIZE UINT64_C(4096)
 
@@ -19,18 +19,18 @@ typedef enum {
 } MemoryInitError;
 
 typedef struct {
-    uintptr_t physical_base;
-    uintptr_t physical_limit;
-    uint64_t ram_bytes;
-    uint64_t managed_pages;
-    uint64_t free_pages;
-    uint32_t memory_banks;
-    uint32_t reserved_regions;
-    uint32_t fdt_reserved_memory_regions;
-    uint32_t fdt_reserved_memory_ram_regions;
-    uint32_t fdt_reserved_memory_no_map_regions;
+    usize physical_base;
+    usize physical_limit;
+    u64 ram_bytes;
+    u64 managed_pages;
+    u64 free_pages;
+    u32 memory_banks;
+    u32 reserved_regions;
+    u32 fdt_reserved_memory_regions;
+    u32 fdt_reserved_memory_ram_regions;
+    u32 fdt_reserved_memory_no_map_regions;
     bool fdt_reserved_memory_present;
-    uint32_t fdt_size;
+    u32 fdt_size;
 } MemoryInfo;
 
 /* Page-aligned RAM interval [base, limit) eligible for ordinary direct mapping.
@@ -38,21 +38,20 @@ typedef struct {
  * from allocation independently of whether they are directly mapped.
  */
 typedef struct {
-    uintptr_t base;
-    uintptr_t limit;
+    usize base;
+    usize limit;
 } MemoryRange;
 
 typedef struct {
-    uintptr_t physical_base;
-    uint64_t size;
+    usize physical_base;
+    u64 size;
 } MemoryReservation;
 
 /* fdt_physical_address is the DTB physical address supplied by the boot ABI.
  * Early boot must still provide an identity mapping for the DTB while parsing.
  */
-bool memory_init(uintptr_t fdt_physical_address,
-                 uintptr_t kernel_begin,
-                 uintptr_t kernel_end);
+bool
+memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end);
 
 /*
  * Translate a RAM physical range into an accessible kernel pointer. Before the
@@ -60,27 +59,38 @@ bool memory_init(uintptr_t fdt_physical_address,
  * VM_LAYOUT_DIRECT_MAP_BASE + (PA - physical_base). The complete range must
  * lie inside one RAM region that is eligible for ordinary direct mapping.
  */
-void* memory_phys_to_virt(uintptr_t physical_address, size_t length);
+void* memory_phys_to_virt(usize physical_address, size_t length);
+
 /* Call only after the direct-map page-table entries are installed and active.
  */
 bool memory_direct_map_activate(void);
+
 bool memory_direct_map_is_active(void);
 
 /* Allocations are 4 KiB aligned physical addresses, zeroed through PA->VA. */
-uintptr_t memory_page_alloc(void);
-uintptr_t memory_page_alloc_contiguous(size_t page_count);
-bool memory_page_free(uintptr_t physical_address);
-bool memory_page_free_contiguous(uintptr_t physical_address, size_t page_count);
+usize memory_page_alloc(void);
+
+usize memory_page_alloc_contiguous(size_t page_count);
+
+bool memory_page_free(usize physical_address);
+
+bool memory_page_free_contiguous(usize physical_address, size_t page_count);
 
 MemoryInitError memory_last_init_error(void);
+
 bool memory_get_info(MemoryInfo* out);
+
 /* Returns RAM ranges safe for ordinary direct mapping (excluding no-map). */
 size_t memory_get_ram_region_count(void);
+
 bool memory_get_ram_region(size_t index, MemoryRange* out);
+
 /* Raw static /reserved-memory reg entries, retained for firmware audit output.
  */
 size_t memory_get_firmware_reservation_count(void);
+
 bool memory_get_firmware_reservation(size_t index, MemoryReservation* out);
+
 bool memory_selftest(void);
 
 #endif

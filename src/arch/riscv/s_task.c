@@ -1,3 +1,4 @@
+#include "types.h"
 #include "arch/s_task.h"
 
 #include "arch/irq.h"
@@ -13,23 +14,25 @@ static size_t task_count;
 static RtScheduler edf_scheduler;
 static bool edf_enabled;
 static bool edf_started;
-static uint64_t edf_admitted_utilization;
+static u64 edf_admitted_utilization;
 static bool scheduler_initialized;
 static bool scheduler_started;
 static bool timer_preemption_enabled;
-static volatile uint64_t timer_preemption_count;
-static uint64_t context_switch_count;
-static uint64_t max_schedule_decision_ticks;
-static uint64_t total_schedule_decision_ticks;
-static uint64_t schedule_decision_count;
+static volatile u64 timer_preemption_count;
+static u64 context_switch_count;
+static u64 max_schedule_decision_ticks;
+static u64 total_schedule_decision_ticks;
+static u64 schedule_decision_count;
 
-static bool wait_queue_pointer_valid(const ArchSWaitQueue* queue)
+static bool
+wait_queue_pointer_valid(const ArchSWaitQueue* queue)
 {
     return queue != NULL &&
-           (((uintptr_t)queue & (_Alignof(ArchSWaitQueue) - 1U)) == 0U);
+           (((usize)queue & (_Alignof(ArchSWaitQueue) - 1U)) == 0U);
 }
 
-static bool wait_queue_valid(const ArchSWaitQueue* queue)
+static bool
+wait_queue_valid(const ArchSWaitQueue* queue)
 {
     if (!wait_queue_pointer_valid(queue) ||
         queue->magic != ARCH_S_WAIT_QUEUE_MAGIC)
@@ -40,26 +43,29 @@ static bool wait_queue_valid(const ArchSWaitQueue* queue)
     return true;
 }
 
-static uint64_t saturating_add_u64(uint64_t left, uint64_t right)
+static u64
+saturating_add_u64(u64 left, u64 right)
 {
     return right > UINT64_MAX - left ? UINT64_MAX : left + right;
 }
 
-static uint64_t schedule_measure_begin(void)
+static u64
+schedule_measure_begin(void)
 {
-    uint64_t now;
+    u64 now;
     return arch_s_timer_is_armed() && arch_s_timer_read_time(&now) ? now :
                                                                      UINT64_MAX;
 }
 
-static void schedule_measure_end(uint64_t start)
+static void
+schedule_measure_end(u64 start)
 {
     if (start == UINT64_MAX)
         return;
-    uint64_t end;
+    u64 end;
     if (!arch_s_timer_read_time(&end) || end < start)
         return;
-    const uint64_t elapsed = end - start;
+    const u64 elapsed = end - start;
     if (elapsed > max_schedule_decision_ticks)
         max_schedule_decision_ticks = elapsed;
     total_schedule_decision_ticks =
@@ -68,47 +74,50 @@ static void schedule_measure_end(uint64_t start)
         ++schedule_decision_count;
 }
 
-static void account_task_runtime(ArchSTask* task)
+static void
+account_task_runtime(ArchSTask* task)
 {
     if (task == NULL || !task->run_time_valid)
         return;
-    uint64_t now;
+    u64 now;
     if (!arch_s_timer_read_time(&now) || now < task->run_start_time) {
         task->run_time_valid = false;
         return;
     }
-    const uint64_t elapsed = now - task->run_start_time;
+    const u64 elapsed = now - task->run_start_time;
     task->runtime_ticks = saturating_add_u64(task->runtime_ticks, elapsed);
     if (elapsed > task->max_run_ticks)
         task->max_run_ticks = elapsed;
     task->run_time_valid = false;
 }
 
-static bool task_pointer_valid(const ArchSTask* task)
+static bool
+task_pointer_valid(const ArchSTask* task)
 {
-    return task != NULL &&
-           (((uintptr_t)task & (_Alignof(ArchSTask) - 1U)) == 0U);
+    return task != NULL && (((usize)task & (_Alignof(ArchSTask) - 1U)) == 0U);
 }
 
-static bool task_stack_contains_sp(const ArchSTask* task,
-                                   const ArchSTrapFrame* frame)
+static bool
+task_stack_contains_sp(const ArchSTask* task, const ArchSTrapFrame* frame)
 {
     if (task == NULL || frame == NULL ||
         task->stack_size > UINTPTR_MAX - task->stack_base)
         return false;
-    const uintptr_t stack_end = task->stack_base + task->stack_size;
-    const uintptr_t stack_pointer = (uintptr_t)frame->x[2];
+    const usize stack_end = task->stack_base + task->stack_size;
+    const usize stack_pointer = (usize)frame->x[2];
     return (stack_pointer & (ARCH_S_TRAP_FRAME_ALIGNMENT - 1U)) == 0U &&
            stack_pointer >= task->stack_base && stack_pointer <= stack_end;
 }
 
-static bool task_context_valid(const ArchSTask* task)
+static bool
+task_context_valid(const ArchSTask* task)
 {
     return task != NULL && task->context.valid &&
            task_stack_contains_sp(task, &task->context.frame);
 }
 
-static bool task_is_member(const ArchSTask* task)
+static bool
+task_is_member(const ArchSTask* task)
 {
     const ArchSTask* cursor = task_head;
     for (size_t i = 0; i < task_count; ++i) {
@@ -119,8 +128,8 @@ static bool task_is_member(const ArchSTask* task)
     return false;
 }
 
-static bool wait_queue_can_enqueue(const ArchSWaitQueue* queue,
-                                   const ArchSTask* task)
+static bool
+wait_queue_can_enqueue(const ArchSWaitQueue* queue, const ArchSTask* task)
 {
     if (!wait_queue_valid(queue) || !task_pointer_valid(task) ||
         !task_is_member(task) || task->state != ARCH_S_TASK_RUNNING ||
@@ -135,7 +144,8 @@ static bool wait_queue_can_enqueue(const ArchSWaitQueue* queue,
     return true;
 }
 
-static bool wait_queue_enqueue(ArchSWaitQueue* queue, ArchSTask* task)
+static bool
+wait_queue_enqueue(ArchSWaitQueue* queue, ArchSTask* task)
 {
     if (!wait_queue_can_enqueue(queue, task))
         return false;
@@ -150,7 +160,8 @@ static bool wait_queue_enqueue(ArchSWaitQueue* queue, ArchSTask* task)
     return true;
 }
 
-static ArchSTask* wait_queue_pop(ArchSWaitQueue* queue)
+static ArchSTask*
+wait_queue_pop(ArchSWaitQueue* queue)
 {
     if (!wait_queue_valid(queue) || queue->head == NULL)
         return NULL;
@@ -168,7 +179,8 @@ static ArchSTask* wait_queue_pop(ArchSWaitQueue* queue)
     return task;
 }
 
-static bool wait_queue_remove_task(ArchSTask* task)
+static bool
+wait_queue_remove_task(ArchSTask* task)
 {
     if (!task_pointer_valid(task) || task->wait_queue == NULL)
         return false;
@@ -197,7 +209,8 @@ static bool wait_queue_remove_task(ArchSTask* task)
     return false;
 }
 
-static ArchSTask* find_ready_after(const ArchSTask* after)
+static ArchSTask*
+find_ready_after(const ArchSTask* after)
 {
     if (task_head == NULL || task_count == 0U)
         return NULL;
@@ -212,7 +225,8 @@ static ArchSTask* find_ready_after(const ArchSTask* after)
     return NULL;
 }
 
-static ArchSTrapFrame* select_task(ArchSTask* task)
+static ArchSTrapFrame*
+select_task(ArchSTask* task)
 {
     if (task == NULL)
         return NULL;
@@ -223,7 +237,7 @@ static ArchSTrapFrame* select_task(ArchSTask* task)
                                       ARCH_S_TASK_RUNNING;
     if (task->dispatch_count != UINT64_MAX)
         ++task->dispatch_count;
-    uint64_t now;
+    u64 now;
     task->run_time_valid = arch_s_timer_is_armed() &&
                            arch_s_timer_read_time(&now);
     if (task->run_time_valid)
@@ -232,33 +246,33 @@ static ArchSTrapFrame* select_task(ArchSTask* task)
     return frame;
 }
 
-bool arch_s_task_init(ArchSTask* task,
-                      void* stack,
-                      size_t stack_size,
-                      ArchSTaskEntry entry,
-                      void* argument)
+bool
+arch_s_task_init(ArchSTask* task,
+                 void* stack,
+                 size_t stack_size,
+                 ArchSTaskEntry entry,
+                 void* argument)
 {
     if (!task_pointer_valid(task) || stack == NULL || stack_size < 16U ||
         entry == NULL || scheduler_started ||
         (scheduler_initialized && (task == idle_task || task_is_member(task))))
         return false;
 
-    const uintptr_t stack_base = (uintptr_t)stack;
+    const usize stack_base = (usize)stack;
     if (stack_size > UINTPTR_MAX - stack_base)
         return false;
-    const uintptr_t stack_end = stack_base + (uintptr_t)stack_size;
-    const uintptr_t stack_top = stack_end &
-                                ~((uintptr_t)ARCH_S_TRAP_FRAME_ALIGNMENT - 1U);
+    const usize stack_end = stack_base + (usize)stack_size;
+    const usize stack_top = stack_end &
+                            ~((usize)ARCH_S_TRAP_FRAME_ALIGNMENT - 1U);
     if (stack_top <= stack_base || stack_top - stack_base < 16U)
         return false;
 
     arch_s_trap_task_context_init(&task->context);
-    if (!arch_s_trap_task_context_init_entry(
-            &task->context,
-            (uintptr_t)entry,
-            stack_top,
-            (uintptr_t)argument,
-            (uintptr_t)arch_s_task_exit_trampoline))
+    if (!arch_s_trap_task_context_init_entry(&task->context,
+                                             (usize)entry,
+                                             stack_top,
+                                             (usize)argument,
+                                             (usize)arch_s_task_exit_trampoline))
         return false;
 
     task->stack_base = stack_base;
@@ -277,7 +291,8 @@ bool arch_s_task_init(ArchSTask* task,
     return true;
 }
 
-bool arch_s_scheduler_init(void)
+bool
+arch_s_scheduler_init(void)
 {
     if (scheduler_started || task_count != 0U || idle_task != NULL)
         return false;
@@ -300,8 +315,8 @@ bool arch_s_scheduler_init(void)
     return true;
 }
 
-bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
-                                 uint64_t period_max)
+bool
+arch_s_scheduler_enable_edf(u64 capacity_permille, u64 period_max)
 {
     if (!scheduler_initialized || scheduler_started || edf_enabled ||
         task_count == 0U || task_count > RT_SCHEDULER_MAX_TASKS)
@@ -313,9 +328,8 @@ bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
     return true;
 }
 
-bool arch_s_task_set_reservation(ArchSTask* task,
-                                 uint64_t period,
-                                 uint64_t budget)
+bool
+arch_s_task_set_reservation(ArchSTask* task, u64 period, u64 budget)
 {
     if (!edf_enabled || scheduler_started || !task_pointer_valid(task) ||
         !task_is_member(task) || task->scheduler_id != SIZE_MAX)
@@ -337,8 +351,9 @@ bool arch_s_task_set_reservation(ArchSTask* task,
     return true;
 }
 
-bool arch_s_scheduler_get_reservation(const ArchSTask* task,
-                                      RtReservation* reservation_out)
+bool
+arch_s_scheduler_get_reservation(const ArchSTask* task,
+                                 RtReservation* reservation_out)
 {
     if (!edf_enabled || !task_pointer_valid(task) || reservation_out == NULL ||
         !task_is_member(task) || task->scheduler_id >= task_count)
@@ -347,12 +362,14 @@ bool arch_s_scheduler_get_reservation(const ArchSTask* task,
     return true;
 }
 
-uint64_t arch_s_scheduler_edf_utilization_permille(void)
+u64
+arch_s_scheduler_edf_utilization_permille(void)
 {
     return edf_enabled ? edf_admitted_utilization : 0U;
 }
 
-bool arch_s_scheduler_add_task(ArchSTask* task)
+bool
+arch_s_scheduler_add_task(ArchSTask* task)
 {
     if (!scheduler_initialized || scheduler_started ||
         !task_pointer_valid(task) || task->state != ARCH_S_TASK_CREATED ||
@@ -374,7 +391,8 @@ bool arch_s_scheduler_add_task(ArchSTask* task)
     return true;
 }
 
-bool arch_s_scheduler_set_idle_task(ArchSTask* task)
+bool
+arch_s_scheduler_set_idle_task(ArchSTask* task)
 {
     if (!scheduler_initialized || scheduler_started || idle_task != NULL ||
         !task_pointer_valid(task) || task->state != ARCH_S_TASK_CREATED ||
@@ -386,7 +404,8 @@ bool arch_s_scheduler_set_idle_task(ArchSTask* task)
     return true;
 }
 
-bool arch_s_scheduler_enable_timer_preemption(void)
+bool
+arch_s_scheduler_enable_timer_preemption(void)
 {
     if (!scheduler_initialized || scheduler_started ||
         (task_count == 0U && idle_task == NULL) || timer_preemption_enabled ||
@@ -405,33 +424,39 @@ bool arch_s_scheduler_enable_timer_preemption(void)
     return true;
 }
 
-uint64_t arch_s_scheduler_preemption_count(void)
+u64
+arch_s_scheduler_preemption_count(void)
 {
     return timer_preemption_count;
 }
 
-uint64_t arch_s_scheduler_context_switch_count(void)
+u64
+arch_s_scheduler_context_switch_count(void)
 {
     return context_switch_count;
 }
 
-uint64_t arch_s_scheduler_max_decision_ticks(void)
+u64
+arch_s_scheduler_max_decision_ticks(void)
 {
     return max_schedule_decision_ticks;
 }
 
-uint64_t arch_s_scheduler_total_decision_ticks(void)
+u64
+arch_s_scheduler_total_decision_ticks(void)
 {
     return total_schedule_decision_ticks;
 }
 
-uint64_t arch_s_scheduler_decision_count(void)
+u64
+arch_s_scheduler_decision_count(void)
 {
     return schedule_decision_count;
 }
 
 /* EDF IDs follow insertion order in the scheduler's circular task list. */
-static ArchSTask* edf_task_from_id(size_t id)
+static ArchSTask*
+edf_task_from_id(size_t id)
 {
     if (id >= task_count)
         return NULL;
@@ -441,17 +466,18 @@ static ArchSTask* edf_task_from_id(size_t id)
     return cursor;
 }
 
-static bool edf_arm_next_event(uint64_t now, size_t next_id)
+static bool
+edf_arm_next_event(u64 now, size_t next_id)
 {
-    const uint64_t deadline = rt_scheduler_next_event(&edf_scheduler,
-                                                      now,
-                                                      next_id,
-                                                      edf_scheduler.period_max);
+    const u64 deadline = rt_scheduler_next_event(&edf_scheduler,
+                                                 now,
+                                                 next_id,
+                                                 edf_scheduler.period_max);
     return arch_s_timer_set_deadline(deadline);
 }
 
 static ArchSTask*
-edf_select_next(size_t current_id, bool voluntary_yield, uint64_t now)
+edf_select_next(size_t current_id, bool voluntary_yield, u64 now)
 {
     const size_t next_id =
         rt_scheduler_pick(&edf_scheduler, current_id, voluntary_yield);
@@ -469,9 +495,10 @@ edf_select_next(size_t current_id, bool voluntary_yield, uint64_t now)
 }
 
 /* Translate policy-level releases/misses into architecture task states. */
-static bool edf_update_releases(uint64_t now)
+static bool
+edf_update_releases(u64 now)
 {
-    const uint64_t missed = rt_scheduler_refresh(&edf_scheduler, now);
+    const u64 missed = rt_scheduler_refresh(&edf_scheduler, now);
     for (size_t i = 0; i < task_count; ++i) {
         ArchSTask* task = edf_task_from_id(i);
         if (task == NULL)
@@ -493,7 +520,8 @@ static bool edf_update_releases(uint64_t now)
     return true;
 }
 
-ArchSTask* arch_s_scheduler_current_task(void)
+ArchSTask*
+arch_s_scheduler_current_task(void)
 {
     const ArchIrqState irq_state = arch_irq_save();
     ArchSTask* task = current_task;
@@ -503,7 +531,8 @@ ArchSTask* arch_s_scheduler_current_task(void)
     return task;
 }
 
-ArchSTrapFrame* arch_s_scheduler_first_frame(void)
+ArchSTrapFrame*
+arch_s_scheduler_first_frame(void)
 {
     if (!scheduler_initialized || scheduler_started ||
         (task_count == 0U && idle_task == NULL) ||
@@ -512,7 +541,7 @@ ArchSTrapFrame* arch_s_scheduler_first_frame(void)
 
     ArchSTask* first;
     if (edf_enabled) {
-        uint64_t now;
+        u64 now;
         if (!rt_scheduler_all_reserved(&edf_scheduler) ||
             !arch_s_timer_is_armed() || !arch_s_timer_read_time(&now) ||
             rt_scheduler_start(&edf_scheduler, now) != RT_SCHEDULER_OK)
@@ -543,7 +572,8 @@ ArchSTrapFrame* arch_s_scheduler_first_frame(void)
     return frame;
 }
 
-_Noreturn void arch_s_scheduler_start(void)
+_Noreturn void
+arch_s_scheduler_start(void)
 {
     ArchSTrapFrame* first = arch_s_scheduler_first_frame();
     if (first == NULL) {
@@ -556,7 +586,8 @@ _Noreturn void arch_s_scheduler_start(void)
     arch_s_trap_start_first_task(first);
 }
 
-void arch_s_task_job_complete(void)
+void
+arch_s_task_job_complete(void)
 {
 #if defined(__riscv)
     __asm__ volatile("li a6, 2\n\tli a7, 0x5a434c50\n"
@@ -566,7 +597,8 @@ void arch_s_task_job_complete(void)
 #endif
 }
 
-bool arch_s_wait_queue_init(ArchSWaitQueue* queue)
+bool
+arch_s_wait_queue_init(ArchSWaitQueue* queue)
 {
     if (!wait_queue_pointer_valid(queue))
         return false;
@@ -585,7 +617,8 @@ bool arch_s_wait_queue_init(ArchSWaitQueue* queue)
     return true;
 }
 
-size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue)
+size_t
+arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue)
 {
     if (!wait_queue_pointer_valid(queue))
         return 0U;
@@ -595,12 +628,13 @@ size_t arch_s_wait_queue_waiter_count(const ArchSWaitQueue* queue)
     return count;
 }
 
-void arch_s_task_block(ArchSWaitQueue* queue)
+void
+arch_s_task_block(ArchSWaitQueue* queue)
 {
 #if defined(__riscv)
-    register uintptr_t a0 __asm__("a0") = (uintptr_t)queue;
-    register uintptr_t a6 __asm__("a6") = ARCH_S_TASK_SYSCALL_BLOCK;
-    register uintptr_t a7 __asm__("a7") = ARCH_S_TASK_TRAP_MAGIC;
+    register usize a0 __asm__("a0") = (usize)queue;
+    register usize a6 __asm__("a6") = ARCH_S_TASK_SYSCALL_BLOCK;
+    register usize a7 __asm__("a7") = ARCH_S_TASK_TRAP_MAGIC;
     __asm__ volatile(".option push\n\t.option norvc\n\tebreak\n\t.option pop"
                      : "+r"(a0)
                      : "r"(a6), "r"(a7)
@@ -610,7 +644,8 @@ void arch_s_task_block(ArchSWaitQueue* queue)
 #endif
 }
 
-static bool wait_queue_task_wakeable(const ArchSTask* task)
+static bool
+wait_queue_task_wakeable(const ArchSTask* task)
 {
     if (task == NULL || task->state != ARCH_S_TASK_BLOCKED ||
         task->wait_queue == NULL || !task_is_member(task))
@@ -623,7 +658,8 @@ static bool wait_queue_task_wakeable(const ArchSTask* task)
     return reservation->used && reservation->job_active;
 }
 
-static size_t wait_queue_wake(ArchSWaitQueue* queue, bool wake_all)
+static size_t
+wait_queue_wake(ArchSWaitQueue* queue, bool wake_all)
 {
     if (!wait_queue_pointer_valid(queue))
         return 0U;
@@ -652,17 +688,20 @@ static size_t wait_queue_wake(ArchSWaitQueue* queue, bool wake_all)
     return awakened;
 }
 
-size_t arch_s_wait_queue_wake_one(ArchSWaitQueue* queue)
+size_t
+arch_s_wait_queue_wake_one(ArchSWaitQueue* queue)
 {
     return wait_queue_wake(queue, false);
 }
 
-size_t arch_s_wait_queue_wake_all(ArchSWaitQueue* queue)
+size_t
+arch_s_wait_queue_wake_all(ArchSWaitQueue* queue)
 {
     return wait_queue_wake(queue, true);
 }
 
-void arch_s_task_yield(void)
+void
+arch_s_task_yield(void)
 {
 #if defined(__riscv)
     __asm__ volatile("li a6, 0\n\tli a7, 0x5a434c50\n"
@@ -672,7 +711,8 @@ void arch_s_task_yield(void)
 #endif
 }
 
-_Noreturn void arch_s_task_exit_trampoline(void)
+_Noreturn void
+arch_s_task_exit_trampoline(void)
 {
 #if defined(__riscv)
     __asm__ volatile("li a6, 1\n\tli a7, 0x5a434c50\n"
@@ -687,7 +727,8 @@ _Noreturn void arch_s_task_exit_trampoline(void)
 #endif
 }
 
-ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
+ArchSTrapFrame*
+arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
 {
     if (frame == NULL ||
         frame->scause != (ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5)) ||
@@ -696,8 +737,8 @@ ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
         return NULL;
 
     if (edf_enabled && edf_started) {
-        const uint64_t measure_start = schedule_measure_begin();
-        uint64_t now;
+        const u64 measure_start = schedule_measure_begin();
+        u64 now;
         if (!arch_s_timer_read_time(&now))
             return NULL;
         ArchSTask* previous = current_task;
@@ -750,7 +791,7 @@ ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
     ArchSTask* previous = current_task;
     if (!task_stack_contains_sp(previous, frame))
         return NULL;
-    const uint64_t measure_start = schedule_measure_begin();
+    const u64 measure_start = schedule_measure_begin();
     account_task_runtime(previous);
     if (!arch_s_trap_task_context_save(&previous->context, frame))
         return NULL;
@@ -784,7 +825,8 @@ ArchSTrapFrame* arch_s_trap_handle_interrupt(ArchSTrapFrame* frame)
     return next_frame;
 }
 
-ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
+ArchSTrapFrame*
+arch_s_trap_handle_exception(ArchSTrapFrame* frame)
 {
     if (frame == NULL || frame->scause != UINT64_C(3) || !scheduler_started ||
         current_task == NULL)
@@ -792,7 +834,7 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
 
     if (frame->x[17] != ARCH_S_TASK_TRAP_MAGIC)
         return NULL; /* a7 */
-    const uint64_t service = frame->x[16]; /* a6 */
+    const u64 service = frame->x[16]; /* a6 */
     if (service != ARCH_S_TASK_SYSCALL_YIELD &&
         service != ARCH_S_TASK_SYSCALL_EXIT &&
         service != ARCH_S_TASK_SYSCALL_JOB_COMPLETE &&
@@ -807,14 +849,14 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
     if (service == ARCH_S_TASK_SYSCALL_EXIT && previous != idle_task &&
         previous->mutexes_held != 0U)
         return NULL;
-    const uint64_t measure_start = schedule_measure_begin();
+    const u64 measure_start = schedule_measure_begin();
     account_task_runtime(previous);
     if (edf_enabled && edf_started) {
-        uint64_t now;
+        u64 now;
         if (previous == idle_task || !arch_s_timer_read_time(&now) ||
             !task_stack_contains_sp(previous, frame) ||
             (service == ARCH_S_TASK_SYSCALL_BLOCK &&
-             !wait_queue_can_enqueue((ArchSWaitQueue*)(uintptr_t)frame->x[10],
+             !wait_queue_can_enqueue((ArchSWaitQueue*)(usize)frame->x[10],
                                      previous)) ||
             !arch_s_trap_task_context_save(&previous->context, frame))
             return NULL;
@@ -841,7 +883,7 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
         } else if (service == ARCH_S_TASK_SYSCALL_BLOCK) {
             if (rt_scheduler_set_runnable(&edf_scheduler, previous_id, false) !=
                     RT_SCHEDULER_OK ||
-                !wait_queue_enqueue((ArchSWaitQueue*)(uintptr_t)frame->x[10],
+                !wait_queue_enqueue((ArchSWaitQueue*)(usize)frame->x[10],
                                     previous))
                 return NULL;
             previous->state = ARCH_S_TASK_BLOCKED;
@@ -866,7 +908,7 @@ ArchSTrapFrame* arch_s_trap_handle_exception(ArchSTrapFrame* frame)
     if (service == ARCH_S_TASK_SYSCALL_JOB_COMPLETE)
         return NULL;
     if (service == ARCH_S_TASK_SYSCALL_BLOCK) {
-        ArchSWaitQueue* queue = (ArchSWaitQueue*)(uintptr_t)frame->x[10];
+        ArchSWaitQueue* queue = (ArchSWaitQueue*)(usize)frame->x[10];
         if (previous == idle_task || !task_stack_contains_sp(previous, frame) ||
             !wait_queue_can_enqueue(queue, previous) ||
             !arch_s_trap_task_context_save(&previous->context, frame))

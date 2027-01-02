@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 typedef void (*ArchSTaskEntry)(void* argument);
 
@@ -33,15 +33,15 @@ typedef enum {
  */
 typedef struct ArchSTask {
     ArchSTrapTaskContext context;
-    uintptr_t stack_base;
+    usize stack_base;
     size_t stack_size;
     ArchSTaskState state;
     struct ArchSTask* next;
     /* Saturating runtime diagnostics; updated only with SIE disabled. */
-    uint64_t dispatch_count;
-    uint64_t runtime_ticks;
-    uint64_t max_run_ticks;
-    uint64_t run_start_time;
+    u64 dispatch_count;
+    u64 runtime_ticks;
+    u64 max_run_ticks;
+    u64 run_start_time;
     bool run_time_valid;
     size_t scheduler_id;
     /* Number of mutexes owned; nonzero prevents exit/deadline-miss teardown. */
@@ -56,7 +56,7 @@ struct ArchSWaitQueue {
     ArchSTask* head;
     ArchSTask* tail;
     size_t waiter_count;
-    uint64_t magic;
+    u64 magic;
 };
 
 _Static_assert(offsetof(ArchSTask, context) == 0U,
@@ -85,14 +85,11 @@ bool arch_s_task_init(ArchSTask* task,
 bool arch_s_scheduler_init(void);
 
 /* Configure one implicit-deadline EDF reservation per ordinary task. */
-bool arch_s_scheduler_enable_edf(uint64_t capacity_permille,
-                                 uint64_t period_max);
-bool arch_s_task_set_reservation(ArchSTask* task,
-                                 uint64_t period,
-                                 uint64_t budget);
+bool arch_s_scheduler_enable_edf(u64 capacity_permille, u64 period_max);
+bool arch_s_task_set_reservation(ArchSTask* task, u64 period, u64 budget);
 bool arch_s_scheduler_get_reservation(const ArchSTask* task,
                                       RtReservation* reservation_out);
-uint64_t arch_s_scheduler_edf_utilization_permille(void);
+u64 arch_s_scheduler_edf_utilization_permille(void);
 
 /* Complete the current periodic job without destroying its saved context. */
 void arch_s_task_job_complete(void);
@@ -134,15 +131,15 @@ ArchSTask* arch_s_scheduler_current_task(void);
 bool arch_s_scheduler_enable_timer_preemption(void);
 
 /* Number of timer interrupts that switched to a different task. */
-uint64_t arch_s_scheduler_preemption_count(void);
+u64 arch_s_scheduler_preemption_count(void);
 
 /* Distinct-task switches caused by timer, yield, or exit dispatch. */
-uint64_t arch_s_scheduler_context_switch_count(void);
+u64 arch_s_scheduler_context_switch_count(void);
 
 /* Maximum measured C scheduler-decision duration in timebase ticks. */
-uint64_t arch_s_scheduler_max_decision_ticks(void);
-uint64_t arch_s_scheduler_total_decision_ticks(void);
-uint64_t arch_s_scheduler_decision_count(void);
+u64 arch_s_scheduler_max_decision_ticks(void);
+u64 arch_s_scheduler_total_decision_ticks(void);
+u64 arch_s_scheduler_decision_count(void);
 
 /* Enter the first task through the common S-mode sret restore path. */
 _Noreturn void arch_s_scheduler_start(void);

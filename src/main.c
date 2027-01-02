@@ -1,7 +1,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 #include "arch/irq.h"
 #include "boot_vm.h"
@@ -32,7 +32,7 @@
 #endif
 static const char build_tag[] = OS_BUILD_TAG;
 
-enum : uint64_t {
+enum : u64 {
     SYS_YIELD = 0,
     SYS_TICKS = 1,
     SYS_RESERVE_WINDOW = 2,
@@ -41,8 +41,8 @@ enum : uint64_t {
 };
 
 #define ARG_SENTINEL UINT64_C(0xDEAD)
-#define EBUSY        ((uint64_t)(int64_t)-16)
-#define EINVAL       ((uint64_t)(int64_t)-22)
+#define EBUSY        ((u64)(i64) - 16)
+#define EINVAL       ((u64)(i64) - 22)
 
 enum { WINDOW_SLOTS = 3, TASK_COUNT = 2, IDLE_TASK = TASK_COUNT };
 
@@ -69,9 +69,9 @@ _Static_assert(INTERVAL <= PERIOD_MAX / 10, "RT period exceeds PERIOD_MAX");
 #define STACK_CANARY_B3 UINT64_C(0x5a434c504f534233)
 
 typedef struct {
-    uint64_t period;
-    uint64_t budget;
-    uint64_t deadline;
+    u64 period;
+    u64 budget;
+    u64 deadline;
 } Window;
 
 _Static_assert(sizeof(Window) == 24, "Window ABI must be 24 bytes");
@@ -81,8 +81,8 @@ static Window windows[WINDOW_SLOTS];
 /* Privilege-specific adapter state around the shared EDF policy core. */
 static RtScheduler runtime_scheduler;
 static bool runtime_initialized;
-static uint64_t runtime_dispatches;
-static uint64_t runtime_idle_entries;
+static u64 runtime_dispatches;
+static u64 runtime_idle_entries;
 
 #define CHARGE_BW_CONST(budget, period) \
     (((budget) * BW_CAPACITY + (period) - 1) / (period))
@@ -90,13 +90,15 @@ _Static_assert(CHARGE_BW_CONST(300, 1000) == 300, "bandwidth rounding 1");
 _Static_assert(CHARGE_BW_CONST(1, 2000) == 1, "bandwidth rounds upward");
 _Static_assert(CHARGE_BW_CONST(1999, 2000) == 1000, "bandwidth cap");
 
-static inline uint64_t charge_bw(uint64_t budget, uint64_t period)
+static inline u64
+charge_bw(u64 budget, u64 period)
 {
     return (budget * BW_CAPACITY + period - 1) / period;
 }
 
 /* Called only from trap context with MIE=0; windows is exclusive. */
-static uint64_t admit(uint64_t period, uint64_t budget, uint64_t deadline)
+static u64
+admit(u64 period, u64 budget, u64 deadline)
 {
     if (period == 0 || budget == 0 || deadline == 0)
         return EINVAL;
@@ -105,7 +107,7 @@ static uint64_t admit(uint64_t period, uint64_t budget, uint64_t deadline)
     if (period > PERIOD_MAX)
         return EINVAL;
 
-    uint64_t used = 0;
+    u64 used = 0;
     size_t free_slot = WINDOW_SLOTS;
     for (size_t i = 0; i < WINDOW_SLOTS; ++i) {
         const Window w = windows[i];
@@ -119,7 +121,7 @@ static uint64_t admit(uint64_t period, uint64_t budget, uint64_t deadline)
     if (free_slot == WINDOW_SLOTS)
         return EBUSY;
 
-    const uint64_t need = charge_bw(budget, period);
+    const u64 need = charge_bw(budget, period);
     if (used + need > BW_CAPACITY)
         return EBUSY;
 
@@ -131,10 +133,10 @@ static uint64_t admit(uint64_t period, uint64_t budget, uint64_t deadline)
 /* Assembly-visible trap frame. Keep field order and offsets in sync with
  * trap.S. */
 typedef struct {
-    uint64_t ra, t0, t1, t2;
-    uint64_t a0, a1, a2, a3, a4, a5, a6, a7;
-    uint64_t t3, t4, t5, t6;
-    uint64_t mepc, mstatus;
+    u64 ra, t0, t1, t2;
+    u64 a0, a1, a2, a3, a4, a5, a6, a7;
+    u64 t3, t4, t5, t6;
+    u64 mepc, mstatus;
 } TrapFrame;
 
 _Static_assert(sizeof(TrapFrame) == 144, "TrapFrame size mismatch");
@@ -148,56 +150,52 @@ _Static_assert(offsetof(TrapFrame, mstatus) == 136,
                "TrapFrame.mstatus offset mismatch");
 
 typedef struct {
-    uint64_t ra, sp;
-    uint64_t s0, s1, s2, s3, s4, s5;
-    uint64_t s6, s7, s8, s9, s10, s11;
+    u64 ra, sp;
+    u64 s0, s1, s2, s3, s4, s5;
+    u64 s6, s7, s8, s9, s10, s11;
 } TaskContext;
 
 _Static_assert(sizeof(TaskContext) == 112, "TaskContext size mismatch");
 
-static _Alignas(16) uint64_t task0_stack[STACK_WORDS];
-static _Alignas(16) uint64_t task1_stack[STACK_WORDS];
-static _Alignas(16) uint64_t idle_stack[IDLE_STACK_WORDS];
-static uint64_t bss_zero_probe[8];
+static _Alignas(16) u64 task0_stack[STACK_WORDS];
+static _Alignas(16) u64 task1_stack[STACK_WORDS];
+static _Alignas(16) u64 idle_stack[IDLE_STACK_WORDS];
+static u64 bss_zero_probe[8];
 static bool memory_layout_passed;
 static BootVmSpace boot_vm_space;
 static TaskContext contexts[TASK_COUNT + 1];
 static TaskContext boot_context;
-static _Atomic uint64_t ticks;
+static _Atomic u64 ticks;
 static _Atomic size_t current_task;
 
 /* Read directly by interrupt_test.S; aligned 64-bit loads are atomic on RV64.
  */
-_Atomic uint64_t timer_preemptions[TASK_COUNT];
+_Atomic u64 timer_preemptions[TASK_COUNT];
 static _Atomic bool task_finished[TASK_COUNT];
 static _Atomic bool task_passed[TASK_COUNT];
 static _Atomic bool summary_printed;
-static _Atomic uint64_t exception_probe_armed[TASK_COUNT];
-static _Atomic uint64_t exception_probe_seen[TASK_COUNT];
-static _Atomic uint64_t exception_probe_cause[TASK_COUNT];
-static _Atomic uint64_t exception_probe_pc[TASK_COUNT];
-static _Atomic uint64_t exception_probe_length[TASK_COUNT];
-static _Atomic uint64_t exception_probe_expected_cause[TASK_COUNT];
-static _Atomic uintptr_t exception_probe_expected_pc[TASK_COUNT];
+static _Atomic u64 exception_probe_armed[TASK_COUNT];
+static _Atomic u64 exception_probe_seen[TASK_COUNT];
+static _Atomic u64 exception_probe_cause[TASK_COUNT];
+static _Atomic u64 exception_probe_pc[TASK_COUNT];
+static _Atomic u64 exception_probe_length[TASK_COUNT];
+static _Atomic u64 exception_probe_expected_cause[TASK_COUNT];
+static _Atomic usize exception_probe_expected_pc[TASK_COUNT];
 static _Atomic bool fatal_trap_seen;
 
 /* Internal kernel services are called directly by kernel threads. */
-static uint64_t kernel_service_yield(void);
-static uint64_t kernel_service_ticks(void);
-static uint64_t kernel_service_reserve_window(uint64_t period,
-                                              uint64_t budget,
-                                              uint64_t deadline);
-static uint64_t
-kernel_service_reserve_rt(uint64_t period, uint64_t budget, uint64_t deadline);
-static uint64_t kernel_service_rt_complete(void);
+static u64 kernel_service_yield(void);
+static u64 kernel_service_ticks(void);
+static u64 kernel_service_reserve_window(u64 period, u64 budget, u64 deadline);
+static u64 kernel_service_reserve_rt(u64 period, u64 budget, u64 deadline);
+static u64 kernel_service_rt_complete(void);
 static void schedule(bool voluntary_yield);
 
 extern void trap_entry(void);
 extern void trap_restore(void);
 extern void switch_to(TaskContext* from, const TaskContext* to);
-extern uint64_t test_callee_saved(void);
-extern uint64_t test_interrupt_saved(uint64_t task_id,
-                                     uint64_t required_preemptions);
+extern u64 test_callee_saved(void);
+extern u64 test_interrupt_saved(u64 task_id, u64 required_preemptions);
 extern void test_illegal_instruction16(void);
 extern void test_load_access_fault(void);
 extern void test_store_access_fault(void);
@@ -222,26 +220,30 @@ extern char __data_end[];
 extern _Noreturn void task_a_start(void);
 extern _Noreturn void task_b_start(void);
 
-static inline void kputc(uint8_t c)
+static inline void
+kputc(u8 c)
 {
     platform_console_putc(c);
 }
 
-static void kputs(const char* s)
+static void
+kputs(const char* s)
 {
     while (*s != '\0')
-        kputc((uint8_t)*s++);
+        kputc((u8)*s++);
 }
 
-static void kputhex(uint64_t value)
+static void
+kputhex(u64 value)
 {
     static const char digits[] = "0123456789abcdef";
     kputs("0x");
     for (int shift = 60; shift >= 0; shift -= 4)
-        kputc((uint8_t)digits[(value >> (unsigned)shift) & 0x0f]);
+        kputc((u8)digits[(value >> (unsigned)shift) & 0x0f]);
 }
 
-static bool runtime_all_reserved(void)
+static bool
+runtime_all_reserved(void)
 {
     return rt_scheduler_all_reserved(&runtime_scheduler);
 }
@@ -249,10 +251,8 @@ static bool runtime_all_reserved(void)
 /* Runtime state is owned by the shared policy core; this adapter supplies the
  * platform clock and retains the existing M-mode diagnostic contract.
  */
-static uint64_t runtime_reserve(size_t task_id,
-                                uint64_t period,
-                                uint64_t budget,
-                                uint64_t deadline)
+static u64
+runtime_reserve(size_t task_id, u64 period, u64 budget, u64 deadline)
 {
     if (!runtime_initialized) {
         rt_scheduler_init(&runtime_scheduler,
@@ -268,19 +268,19 @@ static uint64_t runtime_reserve(size_t task_id,
                                                           budget,
                                                           deadline);
     if (result != RT_SCHEDULER_OK)
-        return (uint64_t)(int64_t)result;
+        return (u64)(i64)result;
 
     if (runtime_all_reserved() && !runtime_scheduler.active) {
-        const uint64_t now = platform_clocksource_read();
+        const u64 now = platform_clocksource_read();
         if (rt_scheduler_start(&runtime_scheduler, now) != RT_SCHEDULER_OK)
             return EINVAL;
         runtime_dispatches = 0;
         runtime_idle_entries = 0;
 
-        const uint64_t util_a =
+        const u64 util_a =
             rt_scheduler_charge_permille(runtime_scheduler.tasks[0].budget,
                                          runtime_scheduler.tasks[0].period);
-        const uint64_t util_b =
+        const u64 util_b =
             rt_scheduler_charge_permille(runtime_scheduler.tasks[1].budget,
                                          runtime_scheduler.tasks[1].period);
         kputs("RT scheduler=EDF ACTIVE utilization-permille=");
@@ -295,11 +295,12 @@ static uint64_t runtime_reserve(size_t task_id,
     return 0;
 }
 
-static void runtime_account_current(size_t current, uint64_t now)
+static void
+runtime_account_current(size_t current, u64 now)
 {
     if (!runtime_scheduler.active)
         return;
-    const uint64_t previous_budget =
+    const u64 previous_budget =
         current < TASK_COUNT ?
             runtime_scheduler.tasks[current].remaining_budget :
             0;
@@ -314,12 +315,13 @@ static void runtime_account_current(size_t current, uint64_t now)
 }
 
 /* A completed job retains its task context and waits for periodic release. */
-static uint64_t runtime_complete_current(size_t task_id, uint64_t now)
+static u64
+runtime_complete_current(size_t task_id, u64 now)
 {
     const RtSchedulerResult result =
         rt_scheduler_complete(&runtime_scheduler, task_id, now);
     if (result != RT_SCHEDULER_OK)
-        return (uint64_t)(int64_t)result;
+        return (u64)(i64)result;
     if (runtime_scheduler.tasks[task_id].completed_jobs == 1) {
         kputs("RT job-complete task=");
         kputc(task_id == 0 ? 'A' : 'B');
@@ -329,13 +331,14 @@ static uint64_t runtime_complete_current(size_t task_id, uint64_t now)
 }
 
 /* Deadline misses remain fail-stop, matching the established M-mode policy. */
-static void runtime_refresh_releases(uint64_t now)
+static void
+runtime_refresh_releases(u64 now)
 {
-    uint64_t released_before[TASK_COUNT];
+    u64 released_before[TASK_COUNT];
     for (size_t i = 0; i < TASK_COUNT; ++i)
         released_before[i] = runtime_scheduler.tasks[i].released_jobs;
 
-    const uint64_t missed = rt_scheduler_refresh(&runtime_scheduler, now);
+    const u64 missed = rt_scheduler_refresh(&runtime_scheduler, now);
     for (size_t i = 0; i < TASK_COUNT; ++i) {
         if ((missed & (UINT64_C(1) << i)) != 0) {
             kputs("RT deadline-miss task=");
@@ -351,59 +354,66 @@ static void runtime_refresh_releases(uint64_t now)
     }
 }
 
-static size_t runtime_pick_next(size_t current, bool voluntary_yield)
+static size_t
+runtime_pick_next(size_t current, bool voluntary_yield)
 {
     return rt_scheduler_pick(&runtime_scheduler, current, voluntary_yield);
 }
 
 /* Multiplex budget-end and period-release events onto the single mtimecmp. */
-static void runtime_rearm_timer(uint64_t now, size_t next_task)
+static void
+runtime_rearm_timer(u64 now, size_t next_task)
 {
-    const uint64_t next_event =
+    const u64 next_event =
         rt_scheduler_next_event(&runtime_scheduler, now, next_task, INTERVAL);
     platform_clockevent_set_deadline(next_event);
 }
 
 /* Keep a complete report line together if a timer interrupt arrives. */
-static uintptr_t irq_save(void)
+static usize
+irq_save(void)
 {
     return arch_irq_save();
 }
 
-static void irq_restore(uintptr_t old_status)
+static void
+irq_restore(usize old_status)
 {
     arch_irq_restore(old_status);
 }
 
-static uint64_t read_mstatus(void)
+static u64
+read_mstatus(void)
 {
-    uint64_t value;
+    u64 value;
     __asm__ volatile("csrr %0, mstatus" : "=r"(value));
     return value;
 }
 
-static uintptr_t stack_top(const uint64_t* base)
+static usize
+stack_top(const u64* base)
 {
-    const uintptr_t end = (uintptr_t)base + STACK_WORDS * sizeof(uint64_t);
-    const uintptr_t guard_bytes = STACK_GUARD_WORDS * sizeof(uint64_t);
-    return (end - guard_bytes) & ~(uintptr_t)0x0f;
+    const usize end = (usize)base + STACK_WORDS * sizeof(u64);
+    const usize guard_bytes = STACK_GUARD_WORDS * sizeof(u64);
+    return (end - guard_bytes) & ~(usize)0x0f;
 }
 
-static uintptr_t idle_stack_top(void)
+static usize
+idle_stack_top(void)
 {
-    const uintptr_t end =
-        (uintptr_t)idle_stack + IDLE_STACK_WORDS * sizeof(uint64_t);
-    return (end - 2U * sizeof(uint64_t)) & ~(uintptr_t)0x0f;
+    const usize end = (usize)idle_stack + IDLE_STACK_WORDS * sizeof(u64);
+    return (end - 2U * sizeof(u64)) & ~(usize)0x0f;
 }
 
-static bool stack_guards_ok(size_t task_id)
+static bool
+stack_guards_ok(size_t task_id)
 {
     if (task_id == IDLE_TASK)
         return idle_stack[0] == IDLE_CANARY_LOW &&
                idle_stack[IDLE_STACK_WORDS - 1] == IDLE_CANARY_HIGH;
     if (task_id >= TASK_COUNT)
         return false;
-    const uint64_t* stack = task_id == 0 ? task0_stack : task1_stack;
+    const u64* stack = task_id == 0 ? task0_stack : task1_stack;
     if (task_id == 0) {
         return stack[0] == STACK_CANARY_A0 && stack[1] == STACK_CANARY_A1 &&
                stack[STACK_WORDS - 2] == STACK_CANARY_A2 &&
@@ -414,59 +424,61 @@ static bool stack_guards_ok(size_t task_id)
            stack[STACK_WORDS - 1] == STACK_CANARY_B3;
 }
 
-static bool task_stack_pointer_ok(size_t task_id, uintptr_t sp)
+static bool
+task_stack_pointer_ok(size_t task_id, usize sp)
 {
     if (task_id == IDLE_TASK) {
-        const uintptr_t low = (uintptr_t)idle_stack + sizeof(uint64_t);
-        const uintptr_t high = idle_stack_top();
-        return (sp & (uintptr_t)0x0f) == 0 && sp >= low && sp <= high;
+        const usize low = (usize)idle_stack + sizeof(u64);
+        const usize high = idle_stack_top();
+        return (sp & (usize)0x0f) == 0 && sp >= low && sp <= high;
     }
     if (task_id >= TASK_COUNT)
         return false;
-    const uint64_t* stack = task_id == 0 ? task0_stack : task1_stack;
-    const uintptr_t low =
-        (uintptr_t)stack + STACK_GUARD_WORDS * sizeof(uint64_t);
-    const uintptr_t high = stack_top(stack);
-    return (sp & (uintptr_t)0x0f) == 0 && sp >= low && sp <= high;
+    const u64* stack = task_id == 0 ? task0_stack : task1_stack;
+    const usize low = (usize)stack + STACK_GUARD_WORDS * sizeof(u64);
+    const usize high = stack_top(stack);
+    return (sp & (usize)0x0f) == 0 && sp >= low && sp <= high;
 }
 
-static bool trap_frame_ok(size_t task_id, const TrapFrame* frame)
+static bool
+trap_frame_ok(size_t task_id, const TrapFrame* frame)
 {
-    uintptr_t low;
-    uintptr_t high;
+    usize low;
+    usize high;
     if (task_id == IDLE_TASK) {
-        low = (uintptr_t)idle_stack + sizeof(uint64_t);
+        low = (usize)idle_stack + sizeof(u64);
         high = idle_stack_top();
     } else {
         if (task_id >= TASK_COUNT)
             return false;
-        const uint64_t* stack = task_id == 0 ? task0_stack : task1_stack;
-        low = (uintptr_t)stack + STACK_GUARD_WORDS * sizeof(uint64_t);
+        const u64* stack = task_id == 0 ? task0_stack : task1_stack;
+        low = (usize)stack + STACK_GUARD_WORDS * sizeof(u64);
         high = stack_top(stack);
     }
-    const uintptr_t address = (uintptr_t)frame;
-    return (address & (uintptr_t)0x0f) == 0 && address >= low &&
-           address <= high && sizeof(*frame) <= high - address;
+    const usize address = (usize)frame;
+    return (address & (usize)0x0f) == 0 && address >= low && address <= high &&
+           sizeof(*frame) <= high - address;
 }
 
 /* Verify BSS clearing, stack separation, and writable usable-edge words. */
-static bool test_memory_boundaries(void)
+static bool
+test_memory_boundaries(void)
 {
-    const uintptr_t bss_begin = (uintptr_t)__bss_start;
-    const uintptr_t bss_end = (uintptr_t)__bss_end;
+    const usize bss_begin = (usize)__bss_start;
+    const usize bss_end = (usize)__bss_end;
     if (bss_begin > bss_end || (bss_begin & 7U) != 0 || (bss_end & 7U) != 0)
         return false;
 
-    volatile uint64_t* zero_probe = bss_zero_probe;
+    volatile u64* zero_probe = bss_zero_probe;
     for (size_t i = 0; i < 8; ++i)
         if (zero_probe[i] != 0)
             return false;
 
-    const uintptr_t a_begin = (uintptr_t)task0_stack;
-    const uintptr_t b_begin = (uintptr_t)task1_stack;
-    const uintptr_t idle_begin = (uintptr_t)idle_stack;
-    const uintptr_t bytes = sizeof(task0_stack);
-    const uintptr_t idle_bytes = sizeof(idle_stack);
+    const usize a_begin = (usize)task0_stack;
+    const usize b_begin = (usize)task1_stack;
+    const usize idle_begin = (usize)idle_stack;
+    const usize bytes = sizeof(task0_stack);
+    const usize idle_bytes = sizeof(idle_stack);
     if ((a_begin & 15U) != 0 || (b_begin & 15U) != 0 ||
         (idle_begin & 15U) != 0 ||
         (a_begin < b_begin + bytes && b_begin < a_begin + bytes) ||
@@ -475,14 +487,12 @@ static bool test_memory_boundaries(void)
         return false;
 
     /* Probe the first and last usable words without touching guard words. */
-    volatile uint64_t* a_low = &task0_stack[STACK_GUARD_WORDS];
-    volatile uint64_t* a_high =
-        &task0_stack[STACK_WORDS - STACK_GUARD_WORDS - 1];
-    volatile uint64_t* b_low = &task1_stack[STACK_GUARD_WORDS];
-    volatile uint64_t* b_high =
-        &task1_stack[STACK_WORDS - STACK_GUARD_WORDS - 1];
-    const uint64_t old_a_low = *a_low, old_a_high = *a_high;
-    const uint64_t old_b_low = *b_low, old_b_high = *b_high;
+    volatile u64* a_low = &task0_stack[STACK_GUARD_WORDS];
+    volatile u64* a_high = &task0_stack[STACK_WORDS - STACK_GUARD_WORDS - 1];
+    volatile u64* b_low = &task1_stack[STACK_GUARD_WORDS];
+    volatile u64* b_high = &task1_stack[STACK_WORDS - STACK_GUARD_WORDS - 1];
+    const u64 old_a_low = *a_low, old_a_high = *a_high;
+    const u64 old_b_low = *b_low, old_b_high = *b_high;
     *a_low = UINT64_C(0xa11ce001);
     *a_high = UINT64_C(0xa11ce002);
     *b_low = UINT64_C(0xb11ce001);
@@ -490,9 +500,9 @@ static bool test_memory_boundaries(void)
     const bool ok =
         *a_low == UINT64_C(0xa11ce001) && *a_high == UINT64_C(0xa11ce002) &&
         *b_low == UINT64_C(0xb11ce001) && *b_high == UINT64_C(0xb11ce002);
-    volatile uint64_t* idle_low = &idle_stack[1];
-    volatile uint64_t* idle_high = &idle_stack[IDLE_STACK_WORDS - 2];
-    const uint64_t old_idle_low = *idle_low, old_idle_high = *idle_high;
+    volatile u64* idle_low = &idle_stack[1];
+    volatile u64* idle_high = &idle_stack[IDLE_STACK_WORDS - 2];
+    const u64 old_idle_low = *idle_low, old_idle_high = *idle_high;
     *idle_low = UINT64_C(0x1d1e0001);
     *idle_high = UINT64_C(0x1d1e0002);
     const bool idle_ok = *idle_low == UINT64_C(0x1d1e0001) &&
@@ -506,7 +516,8 @@ static bool test_memory_boundaries(void)
     return ok && idle_ok;
 }
 
-static void stack_guards_init(void)
+static void
+stack_guards_init(void)
 {
     idle_stack[0] = IDLE_CANARY_LOW;
     idle_stack[IDLE_STACK_WORDS - 1] = IDLE_CANARY_HIGH;
@@ -520,83 +531,89 @@ static void stack_guards_init(void)
     task1_stack[STACK_WORDS - 1] = STACK_CANARY_B3;
 }
 
-static uintptr_t cur_sp(void)
+static usize
+cur_sp(void)
 {
-    uintptr_t value;
+    usize value;
     __asm__ volatile("mv %0, sp" : "=r"(value));
     return value;
 }
 
-static void spin_cpu(uint64_t count)
+static void
+spin_cpu(u64 count)
 {
-    for (volatile uint64_t i = 0; i < count; ++i)
+    for (volatile u64 i = 0; i < count; ++i)
         __asm__ volatile("" ::: "memory");
 }
 
 /* memory clobber is essential: trap handling reads/writes memory and MMIO. */
-static uint64_t syscall1(uint64_t number, uint64_t arg)
+static u64
+syscall1(u64 number, u64 arg)
 {
-    register uint64_t a0 __asm__("a0") = arg;
-    register uint64_t a7 __asm__("a7") = number;
+    register u64 a0 __asm__("a0") = arg;
+    register u64 a7 __asm__("a7") = number;
     __asm__ volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
     return a0;
 }
 
-static uint64_t
-syscall3(uint64_t number, uint64_t arg0, uint64_t arg1, uint64_t arg2)
+static u64
+syscall3(u64 number, u64 arg0, u64 arg1, u64 arg2)
 {
-    register uint64_t a0 __asm__("a0") = arg0;
-    register uint64_t a1 __asm__("a1") = arg1;
-    register uint64_t a2 __asm__("a2") = arg2;
-    register uint64_t a7 __asm__("a7") = number;
+    register u64 a0 __asm__("a0") = arg0;
+    register u64 a1 __asm__("a1") = arg1;
+    register u64 a2 __asm__("a2") = arg2;
+    register u64 a7 __asm__("a7") = number;
     __asm__ volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a7) : "memory");
     return a0;
 }
 
-static bool test_admission_abi(void)
+static bool
+test_admission_abi(void)
 {
-    static const uint64_t requests[6][3] = {
+    static const u64 requests[6][3] = {
         { 0, 0, 0 },         { 1000, 300, 1000 }, { 1000, 800, 1000 },
         { 1000, 500, 2000 }, { 1000, 700, 1000 }, { 1000, 1, 1000 },
     };
-    static const uint64_t expected[6] = { EINVAL, 0, EBUSY, EINVAL, 0, EBUSY };
+    static const u64 expected[6] = { EINVAL, 0, EBUSY, EINVAL, 0, EBUSY };
     for (size_t i = 0; i < 6; ++i) {
-        const uint64_t actual =
-            i == 1 ? kernel_service_reserve_window(requests[i][0],
-                                                   requests[i][1],
-                                                   requests[i][2]) :
-                     syscall3(SYS_RESERVE_WINDOW,
-                              requests[i][0],
-                              requests[i][1],
-                              requests[i][2]);
+        const u64 actual = i == 1 ?
+                               kernel_service_reserve_window(requests[i][0],
+                                                             requests[i][1],
+                                                             requests[i][2]) :
+                               syscall3(SYS_RESERVE_WINDOW,
+                                        requests[i][0],
+                                        requests[i][1],
+                                        requests[i][2]);
         if (actual != expected[i])
             return false;
     }
     return true;
 }
 
-static bool test_syscall_abi(void)
+static bool
+test_syscall_abi(void)
 {
-    const uint64_t before = syscall1(SYS_TICKS, ARG_SENTINEL);
-    const uint64_t yield_result = syscall1(SYS_YIELD, 0);
-    const uint64_t after = syscall1(SYS_TICKS, ARG_SENTINEL);
-    const uint64_t direct_before = kernel_service_ticks();
-    const uint64_t direct_yield = kernel_service_yield();
-    const uint64_t direct_after = kernel_service_ticks();
-    const uint64_t invalid_rt = syscall3(SYS_RESERVE_RT, 0, 0, 0);
-    const uint64_t inactive_complete = syscall1(SYS_RT_COMPLETE, 0);
-    const uint64_t unknown = syscall1(UINT64_C(999), 0);
+    const u64 before = syscall1(SYS_TICKS, ARG_SENTINEL);
+    const u64 yield_result = syscall1(SYS_YIELD, 0);
+    const u64 after = syscall1(SYS_TICKS, ARG_SENTINEL);
+    const u64 direct_before = kernel_service_ticks();
+    const u64 direct_yield = kernel_service_yield();
+    const u64 direct_after = kernel_service_ticks();
+    const u64 invalid_rt = syscall3(SYS_RESERVE_RT, 0, 0, 0);
+    const u64 inactive_complete = syscall1(SYS_RT_COMPLETE, 0);
+    const u64 unknown = syscall1(UINT64_C(999), 0);
     return yield_result == 0 && after >= before && direct_yield == 0 &&
            direct_after >= direct_before && invalid_rt == EINVAL &&
            inactive_complete == EINVAL && unknown == EINVAL;
 }
 
-static bool test_one_exception_probe(size_t task_id,
-                                     void (*probe)(void),
-                                     uintptr_t fault_pc,
-                                     uintptr_t resume_pc,
-                                     uint64_t expected_cause,
-                                     uint64_t instruction_length)
+static bool
+test_one_exception_probe(size_t task_id,
+                         void (*probe)(void),
+                         usize fault_pc,
+                         usize resume_pc,
+                         u64 expected_cause,
+                         u64 instruction_length)
 {
     atomic_store_explicit(&exception_probe_seen[task_id],
                           0,
@@ -624,61 +641,62 @@ static bool test_one_exception_probe(size_t task_id,
                           0,
                           memory_order_release);
 
-    const uint64_t seen = atomic_load_explicit(&exception_probe_seen[task_id],
-                                               memory_order_acquire);
-    const uint64_t cause = atomic_load_explicit(&exception_probe_cause[task_id],
-                                                memory_order_relaxed);
-    const uint64_t pc = atomic_load_explicit(&exception_probe_pc[task_id],
-                                             memory_order_relaxed);
-    const uint64_t length =
-        atomic_load_explicit(&exception_probe_length[task_id],
-                             memory_order_relaxed);
+    const u64 seen = atomic_load_explicit(&exception_probe_seen[task_id],
+                                          memory_order_acquire);
+    const u64 cause = atomic_load_explicit(&exception_probe_cause[task_id],
+                                           memory_order_relaxed);
+    const u64 pc = atomic_load_explicit(&exception_probe_pc[task_id],
+                                        memory_order_relaxed);
+    const u64 length = atomic_load_explicit(&exception_probe_length[task_id],
+                                            memory_order_relaxed);
     return seen == 1 && cause == expected_cause && pc == fault_pc &&
            length == instruction_length && pc + length == resume_pc;
 }
 
-static bool test_exception_recovery(size_t task_id)
+static bool
+test_exception_recovery(size_t task_id)
 {
     /* Exercise three architecturally distinct synchronous exception classes. */
     const bool illegal_ok =
         test_one_exception_probe(task_id,
                                  test_illegal_instruction16,
-                                 (uintptr_t)exception_probe_fault_pc16,
-                                 (uintptr_t)exception_probe_resume_pc16,
+                                 (usize)exception_probe_fault_pc16,
+                                 (usize)exception_probe_resume_pc16,
                                  2,
                                  2);
     const bool load_ok =
         test_one_exception_probe(task_id,
                                  test_load_access_fault,
-                                 (uintptr_t)exception_probe_load_fault_pc,
-                                 (uintptr_t)exception_probe_load_resume_pc,
+                                 (usize)exception_probe_load_fault_pc,
+                                 (usize)exception_probe_load_resume_pc,
                                  5,
                                  4);
     const bool store_ok =
         test_one_exception_probe(task_id,
                                  test_store_access_fault,
-                                 (uintptr_t)exception_probe_store_fault_pc,
-                                 (uintptr_t)exception_probe_store_resume_pc,
+                                 (usize)exception_probe_store_fault_pc,
+                                 (usize)exception_probe_store_resume_pc,
                                  7,
                                  4);
     return illegal_ok && load_ok && store_ok;
 }
 
-static void print_task_report(char task,
-                              bool memory_ok,
-                              bool stack_ok,
-                              bool guards_ok,
-                              bool privilege_ok,
-                              bool callee_ok,
-                              bool async_ok,
-                              uint64_t async_result,
-                              bool exception_ok,
-                              bool syscall_ok,
-                              bool admission_ok,
-                              bool has_admission_test)
+static void
+print_task_report(char task,
+                  bool memory_ok,
+                  bool stack_ok,
+                  bool guards_ok,
+                  bool privilege_ok,
+                  bool callee_ok,
+                  bool async_ok,
+                  u64 async_result,
+                  bool exception_ok,
+                  bool syscall_ok,
+                  bool admission_ok,
+                  bool has_admission_test)
 {
-    const uintptr_t flags = irq_save();
-    kputc((uint8_t)task);
+    const usize flags = irq_save();
+    kputc((u8)task);
     kputs(" TEST memory-boundaries=");
     kputs(memory_ok ? "PASS" : "FAIL");
     kputs(" stack-bounds=");
@@ -708,7 +726,8 @@ static void print_task_report(char task,
     irq_restore(flags);
 }
 
-static void maybe_print_summary(void)
+static void
+maybe_print_summary(void)
 {
     if (!atomic_load_explicit(&task_finished[0], memory_order_acquire) ||
         !atomic_load_explicit(&task_finished[1], memory_order_acquire))
@@ -725,7 +744,7 @@ static void maybe_print_summary(void)
     const bool passed =
         atomic_load_explicit(&task_passed[0], memory_order_acquire) &&
         atomic_load_explicit(&task_passed[1], memory_order_acquire);
-    const uintptr_t flags = irq_save();
+    const usize flags = irq_save();
     kputs("\nSELFTEST RESULT: ");
     kputs(passed ? "PASS" : "FAIL");
     kputs(" ticks=");
@@ -738,13 +757,14 @@ static void maybe_print_summary(void)
     irq_restore(flags);
 }
 
-static void run_task_tests(size_t task_id)
+static void
+run_task_tests(size_t task_id)
 {
-    const uintptr_t initial_sp = cur_sp();
+    const usize initial_sp = cur_sp();
     const bool initial_privilege_ok = (read_mstatus() & MSTATUS_MIE) != 0;
     const bool callee_ok = test_callee_saved() == 1;
-    const uint64_t async_result =
-        test_interrupt_saved((uint64_t)task_id, OS_STRESS_PREEMPTIONS);
+    const u64 async_result =
+        test_interrupt_saved((u64)task_id, OS_STRESS_PREEMPTIONS);
     const bool async_ok = async_result == 1 &&
                           atomic_load_explicit(&timer_preemptions[task_id],
                                                memory_order_relaxed) >=
@@ -753,14 +773,13 @@ static void run_task_tests(size_t task_id)
     const bool syscall_ok = test_syscall_abi();
     const bool has_admission_test = task_id == 0;
     const bool admission_ok = has_admission_test ? test_admission_abi() : true;
-    const uint64_t* own_stack = task_id == 0 ? task0_stack : task1_stack;
+    const u64* own_stack = task_id == 0 ? task0_stack : task1_stack;
     const bool stack_ok =
         task_stack_pointer_ok(task_id, initial_sp) &&
         task_stack_pointer_ok(task_id, cur_sp()) && cur_sp() == initial_sp &&
         task_stack_pointer_ok(task_id,
-                              (uintptr_t)own_stack +
-                                  STACK_WORDS * sizeof(uint64_t) - 16U -
-                                  sizeof(TrapFrame));
+                              (usize)own_stack + STACK_WORDS * sizeof(u64) -
+                                  16U - sizeof(TrapFrame));
     const bool guards_ok = stack_guards_ok(task_id);
     const bool privilege_ok = initial_privilege_ok &&
                               (read_mstatus() & MSTATUS_MIE) != 0;
@@ -785,27 +804,28 @@ static void run_task_tests(size_t task_id)
     maybe_print_summary();
 }
 
-static _Noreturn void runtime_task_loop(size_t task_id)
+static _Noreturn void
+runtime_task_loop(size_t task_id)
 {
-    const uint64_t period = task_id == 0 ? RT_PERIOD_A : RT_PERIOD_B;
-    const uint64_t budget = task_id == 0 ? RT_BUDGET_A : RT_BUDGET_B;
+    const u64 period = task_id == 0 ? RT_PERIOD_A : RT_PERIOD_B;
+    const u64 budget = task_id == 0 ? RT_BUDGET_A : RT_BUDGET_B;
     const bool bad_deadline =
         kernel_service_reserve_rt(period, budget, period - 1) == EINVAL;
     const bool bad_budget =
         syscall3(SYS_RESERVE_RT, period, period + 1, period) == EINVAL;
     /* Task A covers the direct API; task B keeps the legacy ECALL success
    * path covered in the M-mode regression profile. */
-    const uint64_t result =
-        task_id == 0 ? kernel_service_reserve_rt(period, budget, period) :
-                       syscall3(SYS_RESERVE_RT, period, budget, period);
-    const uint64_t duplicate =
+    const u64 result = task_id == 0 ?
+                           kernel_service_reserve_rt(period, budget, period) :
+                           syscall3(SYS_RESERVE_RT, period, budget, period);
+    const u64 duplicate =
         result == 0 ?
             (task_id == 0 ? syscall3(SYS_RESERVE_RT, period, budget, period) :
                             kernel_service_reserve_rt(period, budget, period)) :
             EINVAL;
     const bool validation_ok = bad_deadline && bad_budget && duplicate == EBUSY;
 
-    const uintptr_t flags = irq_save();
+    const usize flags = irq_save();
     kputs("RT reserve task=");
     kputc(task_id == 0 ? 'A' : 'B');
     kputs(" result=");
@@ -834,37 +854,41 @@ static _Noreturn void runtime_task_loop(size_t task_id)
     }
 }
 
-_Noreturn void task_a_start(void)
+_Noreturn void
+task_a_start(void)
 {
     run_task_tests(0);
     runtime_task_loop(0);
 }
 
-_Noreturn void task_b_start(void)
+_Noreturn void
+task_b_start(void)
 {
     run_task_tests(1);
     runtime_task_loop(1);
 }
 
-static _Noreturn void idle_task_start(void)
+static _Noreturn void
+idle_task_start(void)
 {
     for (;;)
         __asm__ volatile("wfi" ::: "memory");
 }
 
 static void
-task_birth(TaskContext* ctx, uintptr_t stack_high, void (*entry)(void))
+task_birth(TaskContext* ctx, usize stack_high, void (*entry)(void))
 {
-    const uintptr_t frame_addr = stack_high - sizeof(TrapFrame);
+    const usize frame_addr = stack_high - sizeof(TrapFrame);
     TrapFrame* frame = (TrapFrame*)frame_addr;
     *frame = (TrapFrame){ 0 };
-    frame->mepc = (uintptr_t)entry;
+    frame->mepc = (usize)entry;
     frame->mstatus = MSTATUS_TASK;
-    ctx->ra = (uintptr_t)trap_restore;
+    ctx->ra = (usize)trap_restore;
     ctx->sp = frame_addr;
 }
 
-static void tasks_init(void)
+static void
+tasks_init(void)
 {
     stack_guards_init();
     task_birth(&contexts[0], stack_top(task0_stack), task_a_start);
@@ -872,21 +896,23 @@ static void tasks_init(void)
     task_birth(&contexts[IDLE_TASK], idle_stack_top(), idle_task_start);
 }
 
-static void interrupt_init(void)
+static void
+interrupt_init(void)
 {
-    const uintptr_t vector = (uintptr_t)trap_entry;
+    const usize vector = (usize)trap_entry;
     __asm__ volatile("csrw mtvec, %0" ::"r"(vector) : "memory");
     platform_clockevent_set_deadline(platform_clocksource_read() + INTERVAL);
-    const uint64_t timer_enable = UINT64_C(1) << 7;
+    const u64 timer_enable = UINT64_C(1) << 7;
     __asm__ volatile("csrs mie, %0" ::"r"(timer_enable) : "memory");
     /* Keep global MIE clear on the boot stack. MRET enables it for task 0. */
 }
 
-static void schedule(bool voluntary_yield)
+static void
+schedule(bool voluntary_yield)
 {
     const size_t cur =
         atomic_load_explicit(&current_task, memory_order_relaxed);
-    const uint64_t now = platform_clocksource_read();
+    const u64 now = platform_clocksource_read();
     size_t next;
 
     if (runtime_scheduler.active) {
@@ -924,36 +950,37 @@ static void schedule(bool voluntary_yield)
  * to the same implementation. Interrupt state is preserved across a possible
  * context switch, because each caller resumes on its own task stack.
  */
-static uint64_t kernel_service_yield(void)
+static u64
+kernel_service_yield(void)
 {
-    const uintptr_t irq_state = irq_save();
+    const usize irq_state = irq_save();
     schedule(true);
     irq_restore(irq_state);
     return 0;
 }
 
-static uint64_t kernel_service_ticks(void)
+static u64
+kernel_service_ticks(void)
 {
     return atomic_load_explicit(&ticks, memory_order_relaxed);
 }
 
-static uint64_t kernel_service_reserve_window(uint64_t period,
-                                              uint64_t budget,
-                                              uint64_t deadline)
+static u64
+kernel_service_reserve_window(u64 period, u64 budget, u64 deadline)
 {
-    const uintptr_t irq_state = irq_save();
-    const uint64_t result = admit(period, budget, deadline);
+    const usize irq_state = irq_save();
+    const u64 result = admit(period, budget, deadline);
     irq_restore(irq_state);
     return result;
 }
 
-static uint64_t
-kernel_service_reserve_rt(uint64_t period, uint64_t budget, uint64_t deadline)
+static u64
+kernel_service_reserve_rt(u64 period, u64 budget, u64 deadline)
 {
-    const uintptr_t irq_state = irq_save();
+    const usize irq_state = irq_save();
     const size_t current =
         atomic_load_explicit(&current_task, memory_order_relaxed);
-    uint64_t result = EINVAL;
+    u64 result = EINVAL;
     if (current < TASK_COUNT) {
         result = runtime_reserve(current, period, budget, deadline);
         if (result == 0 && runtime_scheduler.active)
@@ -963,12 +990,13 @@ kernel_service_reserve_rt(uint64_t period, uint64_t budget, uint64_t deadline)
     return result;
 }
 
-static uint64_t kernel_service_rt_complete(void)
+static u64
+kernel_service_rt_complete(void)
 {
-    const uintptr_t irq_state = irq_save();
+    const usize irq_state = irq_save();
     const size_t current =
         atomic_load_explicit(&current_task, memory_order_relaxed);
-    const uint64_t result =
+    const u64 result =
         runtime_scheduler.active ?
             runtime_complete_current(current, platform_clocksource_read()) :
             EINVAL;
@@ -978,12 +1006,13 @@ static uint64_t kernel_service_rt_complete(void)
     return result;
 }
 
-void trap_handler(TrapFrame* frame)
+void
+trap_handler(TrapFrame* frame)
 {
-    uint64_t cause;
+    u64 cause;
     __asm__ volatile("csrr %0, mcause" : "=r"(cause));
     const bool is_irq = (cause >> 63) != 0;
-    const uint64_t code = cause & UINT64_C(0xff);
+    const u64 code = cause & UINT64_C(0xff);
     const size_t cur =
         atomic_load_explicit(&current_task, memory_order_relaxed);
 
@@ -992,7 +1021,7 @@ void trap_handler(TrapFrame* frame)
         kputs("FATAL stack/trap-frame corruption task=");
         kputhex(cur);
         kputs(" frame=");
-        kputhex((uintptr_t)frame);
+        kputhex((usize)frame);
         kputc('\n');
         for (;;)
             __asm__ volatile("wfi");
@@ -1041,7 +1070,7 @@ void trap_handler(TrapFrame* frame)
                (code == 2 || code == 5 || code == 7)) {
         /* Recover only from the exact, task-local exception probe that was
      * armed. */
-        const uint64_t length = code == 2 ? 2 : 4;
+        const u64 length = code == 2 ? 2 : 4;
         atomic_store_explicit(&exception_probe_cause[cur],
                               code,
                               memory_order_relaxed);
@@ -1071,7 +1100,8 @@ void trap_handler(TrapFrame* frame)
     }
 }
 
-_Noreturn void kernel_main(const void* fdt_blob)
+_Noreturn void
+kernel_main(const void* fdt_blob)
 {
     kputs("tag=");
     kputs(build_tag);
@@ -1081,13 +1111,13 @@ _Noreturn void kernel_main(const void* fdt_blob)
     kputs(memory_layout_passed ? "PASS\n" : "FAIL\n");
 
     kputs("MEMORY fdt-pointer=");
-    kputhex((uintptr_t)fdt_blob);
+    kputhex((usize)fdt_blob);
     kputc('\n');
-    if (!memory_init((uintptr_t)fdt_blob,
-                     (uintptr_t)__kernel_start,
-                     (uintptr_t)__kernel_end)) {
+    if (!memory_init((usize)fdt_blob,
+                     (usize)__kernel_start,
+                     (usize)__kernel_end)) {
         kputs("MEMORY fdt-or-ram-discovery=FAIL error=");
-        kputhex((uint64_t)memory_last_init_error());
+        kputhex((u64)memory_last_init_error());
         kputc('\n');
         for (;;)
             __asm__ volatile("wfi");
@@ -1136,16 +1166,16 @@ _Noreturn void kernel_main(const void* fdt_blob)
     }
 
     const BootVmKernelLayout kernel_vm_layout = {
-        .image_start = (uintptr_t)__kernel_image_start,
-        .image_end = (uintptr_t)__kernel_image_end,
-        .text_start = (uintptr_t)__text_start,
-        .text_end = (uintptr_t)__text_end,
-        .rodata_start = (uintptr_t)__rodata_start,
-        .rodata_end = (uintptr_t)__rodata_end,
-        .data_start = (uintptr_t)__data_start,
-        .data_end = (uintptr_t)__data_end,
-        .bss_start = (uintptr_t)__bss_start,
-        .bss_end = (uintptr_t)__bss_end,
+        .image_start = (usize)__kernel_image_start,
+        .image_end = (usize)__kernel_image_end,
+        .text_start = (usize)__text_start,
+        .text_end = (usize)__text_end,
+        .rodata_start = (usize)__rodata_start,
+        .rodata_end = (usize)__rodata_end,
+        .data_start = (usize)__data_start,
+        .data_end = (usize)__data_end,
+        .bss_start = (usize)__bss_start,
+        .bss_end = (usize)__bss_end,
     };
     const bool boot_vm_passed = boot_vm_build(&boot_vm_space,
                                               &kernel_vm_layout,

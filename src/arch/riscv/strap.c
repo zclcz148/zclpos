@@ -1,3 +1,4 @@
+#include "types.h"
 #include "arch/trap.h"
 
 /*
@@ -19,19 +20,22 @@ arch_s_trap_handle_exception(ArchSTrapFrame* frame)
     return NULL;
 }
 
-static bool is_frame_aligned(const void* pointer)
+static bool
+is_frame_aligned(const void* pointer)
 {
     return pointer != NULL &&
-           (((uintptr_t)pointer & (ARCH_S_TRAP_FRAME_ALIGNMENT - 1U)) == 0U);
+           (((usize)pointer & (ARCH_S_TRAP_FRAME_ALIGNMENT - 1U)) == 0U);
 }
 
-static bool is_context_aligned(const ArchSTrapTaskContext* context)
+static bool
+is_context_aligned(const ArchSTrapTaskContext* context)
 {
     return context != NULL &&
-           (((uintptr_t)context & (_Alignof(ArchSTrapTaskContext) - 1U)) == 0U);
+           (((usize)context & (_Alignof(ArchSTrapTaskContext) - 1U)) == 0U);
 }
 
-ArchSTrapFrame* s_trap_handler(ArchSTrapFrame* frame)
+ArchSTrapFrame*
+s_trap_handler(ArchSTrapFrame* frame)
 {
     if (!is_frame_aligned(frame))
         return NULL;
@@ -48,25 +52,28 @@ ArchSTrapFrame* s_trap_handler(ArchSTrapFrame* frame)
     return next;
 }
 
-void arch_s_trap_task_context_init(ArchSTrapTaskContext* context)
+void
+arch_s_trap_task_context_init(ArchSTrapTaskContext* context)
 {
     if (!is_context_aligned(context))
         return;
     context->valid = false;
 }
 
-void arch_s_trap_task_context_invalidate(ArchSTrapTaskContext* context)
+void
+arch_s_trap_task_context_invalidate(ArchSTrapTaskContext* context)
 {
     if (!is_context_aligned(context))
         return;
     context->valid = false;
 }
 
-bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
-                                         uintptr_t entry_pc,
-                                         uintptr_t stack_top,
-                                         uintptr_t argument,
-                                         uintptr_t return_trampoline)
+bool
+arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
+                                    usize entry_pc,
+                                    usize stack_top,
+                                    usize argument,
+                                    usize return_trampoline)
 {
     if (!is_context_aligned(context))
         return false;
@@ -79,10 +86,10 @@ bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
 
     for (size_t i = 0; i < 32U; ++i)
         context->frame.x[i] = 0U;
-    context->frame.x[1] = (uint64_t)return_trampoline;
-    context->frame.x[2] = (uint64_t)stack_top;
-    context->frame.x[10] = (uint64_t)argument;
-    context->frame.sepc = (uint64_t)entry_pc;
+    context->frame.x[1] = (u64)return_trampoline;
+    context->frame.x[2] = (u64)stack_top;
+    context->frame.x[10] = (u64)argument;
+    context->frame.sepc = (u64)entry_pc;
     context->frame.sstatus = ARCH_S_INITIAL_STATUS;
     context->frame.scause = 0U;
     context->frame.stval = 0U;
@@ -90,8 +97,9 @@ bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
     return true;
 }
 
-bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
-                                   const ArchSTrapFrame* frame)
+bool
+arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
+                              const ArchSTrapFrame* frame)
 {
     if (!is_context_aligned(context) || !is_frame_aligned(frame))
         return false;
@@ -108,7 +116,8 @@ bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
     return true;
 }
 
-ArchSTrapFrame* arch_s_trap_task_context_frame(ArchSTrapTaskContext* context)
+ArchSTrapFrame*
+arch_s_trap_task_context_frame(ArchSTrapTaskContext* context)
 {
     if (!is_context_aligned(context) || !context->valid)
         return NULL;

@@ -3,7 +3,8 @@
 
 #include "vm_layout.h"
 
-static bool expect(bool condition, const char* name)
+static bool
+expect(bool condition, const char* name)
 {
     if (!condition) {
         fprintf(stderr, "HOST VM LAYOUT TEST: FAIL %s\n", name);
@@ -12,7 +13,8 @@ static bool expect(bool condition, const char* name)
     return true;
 }
 
-int main(void)
+int
+main(void)
 {
     if (!expect(vm_layout_validate(), "fixed-layout-validation") ||
         !expect(vm_layout_is_canonical(UINT64_C(0x0000000000000000)),

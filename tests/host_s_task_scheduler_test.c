@@ -1,10 +1,12 @@
+#include "types.h"
 #include "arch/s_task.h"
 #include "arch/s_timer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-_Noreturn void arch_s_trap_start_first_task(ArchSTrapFrame* frame)
+_Noreturn void
+arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 {
     (void)frame;
     abort();
@@ -16,29 +18,33 @@ static _Alignas(16) unsigned char stack_idle[1024];
 static ArchSTask task_a;
 static ArchSTask task_b;
 static ArchSTask task_idle;
-static uint64_t mock_timer_ticks;
-static uint64_t mock_time;
+static u64 mock_timer_ticks;
+static u64 mock_time;
 static unsigned int mock_timer_stops;
 static bool mock_timer_armed = true;
 
-bool arch_s_timer_set_deadline(uint64_t deadline)
+bool
+arch_s_timer_set_deadline(u64 deadline)
 {
     return deadline != 0U;
 }
 
-bool arch_s_timer_is_armed(void)
+bool
+arch_s_timer_is_armed(void)
 {
     return mock_timer_armed;
 }
 
-bool arch_s_timer_handle_interrupt(void)
+bool
+arch_s_timer_handle_interrupt(void)
 {
     ++mock_timer_ticks;
     mock_time += UINT64_C(100);
     return true;
 }
 
-bool arch_s_timer_read_time(uint64_t* value)
+bool
+arch_s_timer_read_time(u64* value)
 {
     if (value == NULL)
         return false;
@@ -47,56 +53,63 @@ bool arch_s_timer_read_time(uint64_t* value)
     return true;
 }
 
-bool arch_s_timer_stop(void)
+bool
+arch_s_timer_stop(void)
 {
     ++mock_timer_stops;
     return true;
 }
 
-uint64_t arch_s_timer_ticks(void)
+u64
+arch_s_timer_ticks(void)
 {
     return mock_timer_ticks;
 }
 
-static void task_entry_a(void* argument)
+static void
+task_entry_a(void* argument)
 {
     (void)argument;
 }
 
-static void task_entry_b(void* argument)
+static void
+task_entry_b(void* argument)
 {
     (void)argument;
 }
 
-static void task_entry_idle(void* argument)
+static void
+task_entry_idle(void* argument)
 {
     (void)argument;
 }
 
-static ArchSTrapFrame make_timer_interrupt(uint64_t sepc, uintptr_t sp)
+static ArchSTrapFrame
+make_timer_interrupt(u64 sepc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(5);
     frame.sepc = sepc;
     frame.sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE;
-    frame.x[2] = (uint64_t)sp;
+    frame.x[2] = (u64)sp;
     return frame;
 }
 
 static ArchSTrapFrame
-make_breakpoint(uint64_t service, uint64_t sepc, uintptr_t sp)
+make_breakpoint(u64 service, u64 sepc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
     frame.scause = UINT64_C(3); /* delegated breakpoint */
     frame.sepc = sepc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2] = (uint64_t)sp;
+    frame.x[2] = (u64)sp;
     frame.x[16] = service; /* a6 */
     frame.x[17] = ARCH_S_TASK_TRAP_MAGIC; /* a7 */
     return frame;
 }
 
-int main(void)
+int
+main(void)
 {
     if (!arch_s_scheduler_init())
         return 1;
@@ -104,13 +117,13 @@ int main(void)
                           stack_a,
                           sizeof(stack_a),
                           task_entry_a,
-                          (void*)(uintptr_t)0xaU))
+                          (void*)(usize)0xaU))
         return 2;
     if (!arch_s_task_init(&task_b,
                           stack_b,
                           sizeof(stack_b),
                           task_entry_b,
-                          (void*)(uintptr_t)0xbU))
+                          (void*)(usize)0xbU))
         return 3;
     if (!arch_s_task_init(&task_idle,
                           stack_idle,
@@ -145,13 +158,13 @@ int main(void)
 
     /* Unsupported delegated interrupt sources remain fail-stop. */
     _Alignas(16) ArchSTrapFrame trap =
-        make_timer_interrupt(0x2f00U, (uintptr_t)(stack_a + 512U));
+        make_timer_interrupt(0x2f00U, (usize)(stack_a + 512U));
     trap.scause = ARCH_S_TRAP_INTERRUPT_BIT | UINT64_C(9);
     if (s_trap_handler(&trap) != NULL || task_a.state != ARCH_S_TASK_RUNNING)
         return 20;
 
     /* Timer interrupts save the exact interrupted PC and preempt A/B. */
-    trap = make_timer_interrupt(0x3000U, (uintptr_t)(stack_a + 512U));
+    trap = make_timer_interrupt(0x3000U, (usize)(stack_a + 512U));
     ArchSTrapFrame* selected = s_trap_handler(&trap);
     if (selected != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_READY ||
@@ -160,7 +173,7 @@ int main(void)
         mock_timer_ticks != 1U || arch_s_scheduler_preemption_count() != 1U)
         return 17;
 
-    trap = make_timer_interrupt(0x4000U, (uintptr_t)(stack_b + 512U));
+    trap = make_timer_interrupt(0x4000U, (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_a.context.frame ||
         task_a.state != ARCH_S_TASK_RUNNING ||
@@ -172,7 +185,7 @@ int main(void)
         task_a.runtime_ticks == 0U || task_b.runtime_ticks == 0U)
         return 18;
 
-    trap = make_breakpoint(UINT64_C(99), 0x1000U, (uintptr_t)(stack_a + 512U));
+    trap = make_breakpoint(UINT64_C(99), 0x1000U, (usize)(stack_a + 512U));
     if (s_trap_handler(&trap) != NULL || task_a.state != ARCH_S_TASK_RUNNING)
         return 8;
 
@@ -185,7 +198,7 @@ int main(void)
 
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
                            0x1000U,
-                           (uintptr_t)(stack_a + 512U));
+                           (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_READY ||
@@ -195,7 +208,7 @@ int main(void)
 
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
                            0x2000U,
-                           (uintptr_t)(stack_b + 512U));
+                           (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_a.context.frame ||
         task_a.state != ARCH_S_TASK_RUNNING ||
@@ -206,14 +219,14 @@ int main(void)
     /* A yields, B exits, then A exits: no runnable frame remains. */
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
                            0x1004U,
-                           (uintptr_t)(stack_a + 512U));
+                           (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_b.context.frame)
         return 11;
 
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT,
                            0x2004U,
-                           (uintptr_t)(stack_b + 512U));
+                           (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_a.context.frame || task_b.state != ARCH_S_TASK_DEAD ||
         arch_s_trap_task_context_frame(&task_b.context) != NULL)
@@ -221,7 +234,7 @@ int main(void)
 
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT,
                            0x1008U,
-                           (uintptr_t)(stack_a + 512U));
+                           (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_idle.context.frame ||
         task_a.state != ARCH_S_TASK_DEAD ||
@@ -231,14 +244,14 @@ int main(void)
 
     trap = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
                            0x3000U,
-                           (uintptr_t)(stack_idle + 512U));
+                           (usize)(stack_idle + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_idle.context.frame ||
         task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
         task_idle.context.frame.sepc != UINT64_C(0x3004))
         return 14;
 
-    trap = make_timer_interrupt(0x5000U, (uintptr_t)(stack_idle + 512U));
+    trap = make_timer_interrupt(0x5000U, (usize)(stack_idle + 512U));
     if (s_trap_handler(&trap) != &trap || mock_timer_stops != 1U)
         return 19;
 

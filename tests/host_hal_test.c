@@ -1,11 +1,12 @@
 #include <assert.h>
-#include <stdint.h>
+#include "types.h"
 #include <stdio.h>
 
 #include "arch/irq.h"
 #include "sbi.h"
 
-int main(void)
+int
+main(void)
 {
     const ArchIrqState state = arch_irq_save();
     arch_irq_restore(state);

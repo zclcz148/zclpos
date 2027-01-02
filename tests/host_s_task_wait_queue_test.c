@@ -1,10 +1,12 @@
+#include "types.h"
 #include "arch/s_task.h"
 #include "arch/s_timer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-_Noreturn void arch_s_trap_start_first_task(ArchSTrapFrame* frame)
+_Noreturn void
+arch_s_trap_start_first_task(ArchSTrapFrame* frame)
 {
     (void)frame;
     abort();
@@ -18,56 +20,64 @@ static ArchSTask task_b;
 static ArchSTask task_idle;
 static ArchSWaitQueue wait_queue;
 
-bool arch_s_timer_set_deadline(uint64_t deadline)
+bool
+arch_s_timer_set_deadline(u64 deadline)
 {
     return deadline != 0U;
 }
 
-bool arch_s_timer_is_armed(void)
+bool
+arch_s_timer_is_armed(void)
 {
     return false;
 }
 
-bool arch_s_timer_handle_interrupt(void)
+bool
+arch_s_timer_handle_interrupt(void)
 {
     return false;
 }
 
-bool arch_s_timer_stop(void)
+bool
+arch_s_timer_stop(void)
 {
     return false;
 }
 
-bool arch_s_timer_read_time(uint64_t* value)
+bool
+arch_s_timer_read_time(u64* value)
 {
     (void)value;
     return false;
 }
 
-uint64_t arch_s_timer_ticks(void)
+u64
+arch_s_timer_ticks(void)
 {
     return 0U;
 }
 
-static void task_entry(void* argument)
+static void
+task_entry(void* argument)
 {
     (void)argument;
 }
 
 static ArchSTrapFrame
-make_service_frame(uint64_t service, uint64_t pc, uintptr_t sp)
+make_service_frame(u64 service, u64 pc, usize sp)
 {
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
     frame.scause = UINT64_C(3);
     frame.sepc = pc;
     frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2] = (uint64_t)sp;
+    frame.x[2] = (u64)sp;
     frame.x[16] = service;
     frame.x[17] = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
-int main(void)
+int
+main(void)
 {
     if (!arch_s_wait_queue_init(&wait_queue) ||
         arch_s_wait_queue_waiter_count(&wait_queue) != 0U ||
@@ -95,8 +105,8 @@ int main(void)
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
         ArchSTrapFrame frame = make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK,
                                                   UINT64_C(0x1000),
-                                                  (uintptr_t)(stack_a + 512U));
-    frame.x[10] = (uint64_t)(uintptr_t)&wait_queue;
+                                                  (usize)(stack_a + 512U));
+    frame.x[10] = (u64)(usize)&wait_queue;
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         task_a.state != ARCH_S_TASK_BLOCKED ||
         arch_s_wait_queue_waiter_count(&wait_queue) != 1U ||
@@ -105,8 +115,8 @@ int main(void)
 
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK,
                                UINT64_C(0x2000),
-                               (uintptr_t)(stack_b + 512U));
-    frame.x[10] = (uint64_t)(uintptr_t)&wait_queue;
+                               (usize)(stack_b + 512U));
+    frame.x[10] = (u64)(usize)&wait_queue;
     if (s_trap_handler(&frame) != &task_idle.context.frame ||
         task_b.state != ARCH_S_TASK_BLOCKED ||
         task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
@@ -133,7 +143,7 @@ int main(void)
     /* Idle yields to the first woken task; both blocked frames resume after EBREAK. */
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
                                UINT64_C(0x3000),
-                               (uintptr_t)(stack_idle + 512U));
+                               (usize)(stack_idle + 512U));
     if (s_trap_handler(&frame) != &task_a.context.frame ||
         task_a.state != ARCH_S_TASK_RUNNING ||
         task_a.context.frame.sepc != UINT64_C(0x1004))
@@ -141,7 +151,7 @@ int main(void)
 
     frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
                                UINT64_C(0x1004),
-                               (uintptr_t)(stack_a + 512U));
+                               (usize)(stack_a + 512U));
     if (s_trap_handler(&frame) != &task_b.context.frame ||
         task_b.state != ARCH_S_TASK_RUNNING ||
         task_b.context.frame.sepc != UINT64_C(0x2004))

@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 /*
  * S-mode trap frame. x[n] stores architectural integer register xN; x[0]
@@ -11,11 +11,11 @@
  * aligned in size.
  */
 typedef struct {
-    uint64_t x[32];
-    uint64_t sepc;
-    uint64_t sstatus;
-    uint64_t scause;
-    uint64_t stval;
+    u64 x[32];
+    u64 sepc;
+    u64 sstatus;
+    u64 scause;
+    u64 stval;
 } ArchSTrapFrame;
 
 #define ARCH_S_TRAP_FRAME_SIZE      288U
@@ -65,7 +65,7 @@ _Static_assert(_Alignof(ArchSTrapTaskContext) >= 16U,
  * writable space for the frame and maximum handler call depth. This function
  * disables SIE before installing stvec/sscratch and leaves it disabled.
  */
-void arch_s_trap_init(uintptr_t trap_stack_top);
+void arch_s_trap_init(usize trap_stack_top);
 
 /* Start the first S-mode task from its task-owned frame; never returns. */
 _Noreturn void arch_s_trap_start_first_task(ArchSTrapFrame* frame);
@@ -102,10 +102,10 @@ void arch_s_trap_task_context_invalidate(ArchSTrapTaskContext* context);
  * delivery and acknowledgement are implemented.
  */
 bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
-                                         uintptr_t entry_pc,
-                                         uintptr_t stack_top,
-                                         uintptr_t argument,
-                                         uintptr_t return_trampoline);
+                                         usize entry_pc,
+                                         usize stack_top,
+                                         usize argument,
+                                         usize return_trampoline);
 
 /* Copy a live 16-byte-aligned per-hart trap frame into task-owned storage. */
 bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context,

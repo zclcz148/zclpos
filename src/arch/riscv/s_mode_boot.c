@@ -1,6 +1,6 @@
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
+#include "types.h"
 
 #include "arch/irq.h"
 #include "arch/s_sync.h"
@@ -20,11 +20,11 @@
 #define S_MODE_JOB_COUNT             UINT64_C(8)
 #define S_MODE_EDF_CAPACITY_PERMILLE UINT64_C(800)
 
-static _Alignas(16) uint8_t trap_stack[S_MODE_TRAP_STACK_SIZE];
-static _Alignas(16) uint8_t task_a_stack[S_MODE_TASK_STACK_SIZE];
-static _Alignas(16) uint8_t task_b_stack[S_MODE_TASK_STACK_SIZE];
-static _Alignas(16) uint8_t task_c_stack[S_MODE_TASK_STACK_SIZE];
-static _Alignas(16) uint8_t idle_stack[S_MODE_TASK_STACK_SIZE];
+static _Alignas(16) u8 trap_stack[S_MODE_TRAP_STACK_SIZE];
+static _Alignas(16) u8 task_a_stack[S_MODE_TASK_STACK_SIZE];
+static _Alignas(16) u8 task_b_stack[S_MODE_TASK_STACK_SIZE];
+static _Alignas(16) u8 task_c_stack[S_MODE_TASK_STACK_SIZE];
+static _Alignas(16) u8 idle_stack[S_MODE_TASK_STACK_SIZE];
 static ArchSTask task_a;
 static ArchSTask task_b;
 static ArchSTask task_c;
@@ -33,17 +33,17 @@ static ArchSWaitQueue s_mode_wait_queue;
 static ArchSSemaphore s_mode_semaphore;
 static ArchSMutex s_mode_mutex;
 static BootVmSpace boot_vm_space;
-static uintptr_t s_mode_image_physical_start;
-static uint64_t s_mode_satp_expected;
-static volatile uint64_t task_a_progress;
-static volatile uint64_t task_b_progress;
-static volatile uint64_t task_c_progress;
+static usize s_mode_image_physical_start;
+static u64 s_mode_satp_expected;
+static volatile u64 task_a_progress;
+static volatile u64 task_b_progress;
+static volatile u64 task_c_progress;
 static volatile bool task_a_finished;
 static volatile bool task_b_finished;
 static volatile bool task_c_finished;
-static volatile uint64_t task_a_jobs;
-static volatile uint64_t task_b_jobs;
-static volatile uint64_t task_c_jobs;
+static volatile u64 task_a_jobs;
+static volatile u64 task_b_jobs;
+static volatile u64 task_c_jobs;
 static volatile bool task_a_wait_resumed;
 static volatile bool task_b_wait_resumed;
 static volatile bool wait_queue_wake_policy_passed;
@@ -52,36 +52,37 @@ static volatile bool task_b_semaphore_acquired;
 static volatile bool task_a_mutex_released;
 static volatile bool task_b_mutex_released;
 
-extern uint8_t __s_mode_image_start[];
-extern uint8_t __s_mode_boot_stack_bottom[];
-extern uint8_t __s_mode_boot_stack_top[];
-extern uint8_t __s_mode_image_end[];
-extern uint8_t __s_mode_text_start[];
-extern uint8_t __s_mode_text_end[];
-extern uint8_t __s_mode_rodata_start[];
-extern uint8_t __s_mode_rodata_end[];
-extern uint8_t __s_mode_data_start[];
-extern uint8_t __s_mode_data_end[];
-extern uint8_t __s_mode_bss_start[];
-extern uint8_t __s_mode_bss_end[];
+extern u8 __s_mode_image_start[];
+extern u8 __s_mode_boot_stack_bottom[];
+extern u8 __s_mode_boot_stack_top[];
+extern u8 __s_mode_image_end[];
+extern u8 __s_mode_text_start[];
+extern u8 __s_mode_text_end[];
+extern u8 __s_mode_rodata_start[];
+extern u8 __s_mode_rodata_end[];
+extern u8 __s_mode_data_start[];
+extern u8 __s_mode_data_end[];
+extern u8 __s_mode_bss_start[];
+extern u8 __s_mode_bss_end[];
 extern void s_trap_entry(void);
-extern void s_mode_sv39_activate(uint64_t satp,
-                                 uintptr_t high_entry,
-                                 uintptr_t high_stack,
-                                 uintptr_t high_stvec,
-                                 uintptr_t high_sscratch)
-    __attribute__((noreturn));
+extern void s_mode_sv39_activate(u64 satp,
+                                 usize high_entry,
+                                 usize high_stack,
+                                 usize high_stvec,
+                                 usize high_sscratch) __attribute__((noreturn));
 extern void s_mode_sv39_high_entry(void) __attribute__((noreturn));
 
 /* OpenSBI legacy console_putchar (EID 0x01), used only for bring-up output. */
-static void s_mode_console_putc(char character)
+static void
+s_mode_console_putc(char character)
 {
-    register uintptr_t a0 __asm__("a0") = (uintptr_t)(uint8_t)character;
-    register uintptr_t a7 __asm__("a7") = UINT64_C(1);
+    register usize a0 __asm__("a0") = (usize)(u8)character;
+    register usize a7 __asm__("a7") = UINT64_C(1);
     __asm__ volatile("ecall" : "+r"(a0) : "r"(a7) : "memory");
 }
 
-static void s_mode_console_write(const char* text)
+static void
+s_mode_console_write(const char* text)
 {
     while (*text != '\0') {
         if (*text == '\n')
@@ -90,7 +91,8 @@ static void s_mode_console_write(const char* text)
     }
 }
 
-static void s_mode_console_hex(uint64_t value)
+static void
+s_mode_console_hex(u64 value)
 {
     static const char digits[] = "0123456789abcdef";
     for (unsigned int shift = 60U;; shift -= 4U) {
@@ -100,14 +102,16 @@ static void s_mode_console_hex(uint64_t value)
     }
 }
 
-static void s_mode_console_metric(const char* label, uint64_t value)
+static void
+s_mode_console_metric(const char* label, u64 value)
 {
     s_mode_console_write(label);
     s_mode_console_hex(value);
     s_mode_console_write(" ");
 }
 
-static _Noreturn void s_mode_fail(const char* message)
+static _Noreturn void
+s_mode_fail(const char* message)
 {
     s_mode_console_write("zclpos S-mode boot: FAIL: ");
     s_mode_console_write(message);
@@ -116,30 +120,31 @@ static _Noreturn void s_mode_fail(const char* message)
         __asm__ volatile("wfi");
 }
 
-static bool s_mode_kernel_alias(uintptr_t physical_address,
-                                uintptr_t* virtual_address_out)
+static bool
+s_mode_kernel_alias(usize physical_address, usize* virtual_address_out)
 {
-    const uintptr_t image_start = (uintptr_t)__s_mode_image_start;
-    const uintptr_t image_end = (uintptr_t)__s_mode_image_end;
+    const usize image_start = (usize)__s_mode_image_start;
+    const usize image_end = (usize)__s_mode_image_end;
     if (virtual_address_out == NULL || physical_address < image_start ||
         physical_address >= image_end)
         return false;
 
-    const uint64_t offset = (uint64_t)(physical_address - image_start);
+    const u64 offset = (u64)(physical_address - image_start);
     if (UINT64_MAX - VM_LAYOUT_KERNEL_BASE < offset)
         return false;
-    const uint64_t virtual_address = VM_LAYOUT_KERNEL_BASE + offset;
+    const u64 virtual_address = VM_LAYOUT_KERNEL_BASE + offset;
     if (virtual_address > UINTPTR_MAX ||
         !vm_layout_is_canonical(virtual_address))
         return false;
-    *virtual_address_out = (uintptr_t)virtual_address;
+    *virtual_address_out = (usize)virtual_address;
     return true;
 }
 
-static bool s_mode_mapping_matches(const Sv39AddressSpace* space,
-                                   uint64_t virtual_address,
-                                   uintptr_t expected_physical,
-                                   uint64_t expected_flags)
+static bool
+s_mode_mapping_matches(const Sv39AddressSpace* space,
+                       u64 virtual_address,
+                       usize expected_physical,
+                       u64 expected_flags)
 {
     Sv39Translation translation;
     return sv39_translate(space, virtual_address, &translation) &&
@@ -147,61 +152,60 @@ static bool s_mode_mapping_matches(const Sv39AddressSpace* space,
            translation.flags == expected_flags;
 }
 
-static bool s_mode_transition_preflight(uint64_t satp_value,
-                                        uintptr_t high_entry,
-                                        uintptr_t high_stack,
-                                        uintptr_t high_stvec,
-                                        uintptr_t high_sscratch)
+static bool
+s_mode_transition_preflight(u64 satp_value,
+                            usize high_entry,
+                            usize high_stack,
+                            usize high_stvec,
+                            usize high_sscratch)
 {
-    const uintptr_t boot_stack_bottom = (uintptr_t)__s_mode_boot_stack_bottom;
-    const uintptr_t boot_stack_top = (uintptr_t)__s_mode_boot_stack_top;
-    const uintptr_t trap_stack_top =
-        (uintptr_t)(trap_stack + sizeof(trap_stack));
-    const uintptr_t entry_physical =
-        (uintptr_t)(void (*)(void))s_mode_sv39_high_entry;
-    const uintptr_t trap_physical = (uintptr_t)(void (*)(void))s_trap_entry;
-    const uintptr_t root_physical = boot_vm_space.address_space.root_physical;
-    const uint64_t satp_mode = satp_value >> 60U;
+    const usize boot_stack_bottom = (usize)__s_mode_boot_stack_bottom;
+    const usize boot_stack_top = (usize)__s_mode_boot_stack_top;
+    const usize trap_stack_top = (usize)(trap_stack + sizeof(trap_stack));
+    const usize entry_physical = (usize)(void (*)(void))s_mode_sv39_high_entry;
+    const usize trap_physical = (usize)(void (*)(void))s_trap_entry;
+    const usize root_physical = boot_vm_space.address_space.root_physical;
+    const u64 satp_mode = satp_value >> 60U;
 
     MemoryInfo memory;
     if (!memory_get_info(&memory) || memory_direct_map_is_active() ||
         satp_mode != 8U ||
         (satp_value & ((UINT64_C(1) << 44U) - 1U)) !=
-            ((uint64_t)root_physical >> 12U) ||
+            ((u64)root_physical >> 12U) ||
         ((satp_value >> 44U) & UINT64_C(0xffff)) != 0U)
         return false;
 
-    uint64_t current_satp;
-    uint64_t current_sstatus;
+    u64 current_satp;
+    u64 current_sstatus;
     __asm__ volatile("csrr %0, satp" : "=r"(current_satp));
     __asm__ volatile("csrr %0, sstatus" : "=r"(current_sstatus));
     if ((current_satp >> 60U) != 0U || (current_sstatus & 2U) != 0U)
         return false;
 
     if (boot_stack_bottom >= boot_stack_top ||
-        trap_stack_top < (uintptr_t)sizeof(uint64_t) ||
+        trap_stack_top < (usize)sizeof(u64) ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
-                                (uint64_t)entry_physical,
+                                (u64)entry_physical,
                                 entry_physical,
                                 SV39_FLAG_READ | SV39_FLAG_EXEC) ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
-                                (uint64_t)trap_physical,
+                                (u64)trap_physical,
                                 trap_physical,
                                 SV39_FLAG_READ | SV39_FLAG_EXEC) ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
-                                (uint64_t)(boot_stack_top - 8U),
+                                (u64)(boot_stack_top - 8U),
                                 boot_stack_top - 8U,
                                 SV39_FLAG_READ | SV39_FLAG_WRITE) ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
-                                (uint64_t)(trap_stack_top - 8U),
+                                (u64)(trap_stack_top - 8U),
                                 trap_stack_top - 8U,
                                 SV39_FLAG_READ | SV39_FLAG_WRITE))
         return false;
 
-    uintptr_t expected_entry;
-    uintptr_t expected_stvec;
-    uintptr_t expected_stack;
-    uintptr_t expected_sscratch;
+    usize expected_entry;
+    usize expected_stvec;
+    usize expected_stack;
+    usize expected_sscratch;
     if (!s_mode_kernel_alias(entry_physical, &expected_entry) ||
         !s_mode_kernel_alias(trap_physical, &expected_stvec) ||
         !s_mode_kernel_alias(boot_stack_top, &expected_stack) ||
@@ -233,54 +237,53 @@ static bool s_mode_transition_preflight(uint64_t satp_value,
         root_physical < memory.physical_base ||
         root_physical >= memory.physical_limit)
         return false;
-    const uint64_t root_direct =
-        VM_LAYOUT_DIRECT_MAP_BASE +
-        (uint64_t)(root_physical - memory.physical_base);
+    const u64 root_direct =
+        VM_LAYOUT_DIRECT_MAP_BASE + (u64)(root_physical - memory.physical_base);
     return s_mode_mapping_matches(&boot_vm_space.address_space,
                                   root_direct,
                                   root_physical,
                                   SV39_FLAG_READ | SV39_FLAG_WRITE);
 }
 
-static uintptr_t s_mode_linker_address_to_physical(uintptr_t address)
+static usize
+s_mode_linker_address_to_physical(usize address)
 {
     /* Linker-symbol relocations follow the active PC-relative alias. Before
      paging they are PAs; from the high-half alias convert them back to PAs
      for the generic boot-VM validator. */
-    if (address >= (uintptr_t)VM_LAYOUT_KERNEL_BASE &&
-        address < (uintptr_t)VM_LAYOUT_KERNEL_LIMIT)
+    if (address >= (usize)VM_LAYOUT_KERNEL_BASE &&
+        address < (usize)VM_LAYOUT_KERNEL_LIMIT)
         return s_mode_image_physical_start +
-               (address - (uintptr_t)VM_LAYOUT_KERNEL_BASE);
+               (address - (usize)VM_LAYOUT_KERNEL_BASE);
     return address;
 }
 
-static BootVmKernelLayout s_mode_kernel_layout(void)
+static BootVmKernelLayout
+s_mode_kernel_layout(void)
 {
     return (BootVmKernelLayout){
         .image_start =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_image_start),
+            s_mode_linker_address_to_physical((usize)__s_mode_image_start),
         .image_end =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_image_end),
+            s_mode_linker_address_to_physical((usize)__s_mode_image_end),
         .text_start =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_text_start),
-        .text_end =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_text_end),
+            s_mode_linker_address_to_physical((usize)__s_mode_text_start),
+        .text_end = s_mode_linker_address_to_physical((usize)__s_mode_text_end),
         .rodata_start =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_rodata_start),
+            s_mode_linker_address_to_physical((usize)__s_mode_rodata_start),
         .rodata_end =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_rodata_end),
+            s_mode_linker_address_to_physical((usize)__s_mode_rodata_end),
         .data_start =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_data_start),
-        .data_end =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_data_end),
+            s_mode_linker_address_to_physical((usize)__s_mode_data_start),
+        .data_end = s_mode_linker_address_to_physical((usize)__s_mode_data_end),
         .bss_start =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_bss_start),
-        .bss_end =
-            s_mode_linker_address_to_physical((uintptr_t)__s_mode_bss_end),
+            s_mode_linker_address_to_physical((usize)__s_mode_bss_start),
+        .bss_end = s_mode_linker_address_to_physical((usize)__s_mode_bss_end),
     };
 }
 
-static void task_a_entry(void* argument)
+static void
+task_a_entry(void* argument)
 {
     (void)argument;
     const ArchIrqState irq_state = arch_irq_save();
@@ -297,8 +300,8 @@ static void task_a_entry(void* argument)
         s_mode_fail("task A mutex unlock");
     task_a_mutex_released = true;
 
-    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+    for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (u64 work = 0; work < UINT64_C(2000); ++work)
             ++task_a_progress;
         ++task_a_jobs;
         arch_s_task_job_complete();
@@ -307,7 +310,8 @@ static void task_a_entry(void* argument)
     s_mode_console_putc('A');
 }
 
-static void task_b_entry(void* argument)
+static void
+task_b_entry(void* argument)
 {
     (void)argument;
     const ArchIrqState irq_state = arch_irq_save();
@@ -323,8 +327,8 @@ static void task_b_entry(void* argument)
         s_mode_fail("task B mutex unlock");
     task_b_mutex_released = true;
 
-    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+    for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (u64 work = 0; work < UINT64_C(2000); ++work)
             ++task_b_progress;
         ++task_b_jobs;
         arch_s_task_job_complete();
@@ -333,7 +337,8 @@ static void task_b_entry(void* argument)
     s_mode_console_putc('B');
 }
 
-static void task_c_entry(void* argument)
+static void
+task_c_entry(void* argument)
 {
     (void)argument;
 
@@ -365,8 +370,8 @@ static void task_c_entry(void* argument)
         arch_s_semaphore_waiter_count(&s_mode_semaphore) != 0U)
         s_mode_fail("semaphore post/wake");
 
-    for (uint64_t job = 0; job < S_MODE_JOB_COUNT; ++job) {
-        for (uint64_t work = 0; work < UINT64_C(2000); ++work)
+    for (u64 job = 0; job < S_MODE_JOB_COUNT; ++job) {
+        for (u64 work = 0; work < UINT64_C(2000); ++work)
             ++task_c_progress;
         ++task_c_jobs;
         arch_s_task_job_complete();
@@ -375,7 +380,8 @@ static void task_c_entry(void* argument)
     s_mode_console_putc('C');
 }
 
-static _Noreturn void idle_entry(void* argument)
+static _Noreturn void
+idle_entry(void* argument)
 {
     (void)argument;
     /* Stay idle across periodic releases; stop only after every task exits. */
@@ -507,10 +513,10 @@ static _Noreturn void idle_entry(void* argument)
         __asm__ volatile("wfi");
 }
 
-static _Noreturn void s_mode_start_scheduler(void)
+static _Noreturn void
+s_mode_start_scheduler(void)
 {
-    const uintptr_t trap_stack_top =
-        (uintptr_t)(trap_stack + sizeof(trap_stack));
+    const usize trap_stack_top = (usize)(trap_stack + sizeof(trap_stack));
     /* All runtime pointers are created here, after high-half execution. */
     arch_s_trap_init(trap_stack_top);
     if (!arch_s_scheduler_init())
@@ -559,7 +565,7 @@ static _Noreturn void s_mode_start_scheduler(void)
                                      S_MODE_JOB_PERIOD_TICKS,
                                      S_MODE_JOB_BUDGET_TICKS))
         s_mode_fail("EDF reservation admission");
-    uint64_t now;
+    u64 now;
     if (!arch_s_timer_read_time(&now) ||
         now > UINT64_MAX - S_MODE_TIMER_INTERVAL_TICKS ||
         !arch_s_timer_init_deadline(now + S_MODE_TIMER_INTERVAL_TICKS))
@@ -572,13 +578,14 @@ static _Noreturn void s_mode_start_scheduler(void)
     arch_s_scheduler_start();
 }
 
-_Noreturn void s_mode_sv39_high_entry(void)
+_Noreturn void
+s_mode_sv39_high_entry(void)
 {
-    uintptr_t current_pc;
-    uintptr_t current_sp;
-    uintptr_t current_stvec;
-    uintptr_t current_sscratch;
-    uint64_t current_satp;
+    usize current_pc;
+    usize current_sp;
+    usize current_stvec;
+    usize current_sscratch;
+    u64 current_satp;
     __asm__ volatile("auipc %0, 0" : "=r"(current_pc));
     __asm__ volatile("mv %0, sp" : "=r"(current_sp));
     __asm__ volatile("csrr %0, stvec" : "=r"(current_stvec));
@@ -587,13 +594,12 @@ _Noreturn void s_mode_sv39_high_entry(void)
 
     /* These linker/static addresses are already high aliases in this
      function: PC-relative relocations inherit the executing alias. */
-    const uintptr_t high_boot_bottom = (uintptr_t)__s_mode_boot_stack_bottom;
-    const uintptr_t high_boot_top = (uintptr_t)__s_mode_boot_stack_top;
-    const uintptr_t high_trap_top =
-        (uintptr_t)(trap_stack + sizeof(trap_stack));
-    const uintptr_t high_trap_entry = (uintptr_t)(void (*)(void))s_trap_entry;
-    const uintptr_t high_image_start = (uintptr_t)__s_mode_image_start;
-    const uintptr_t high_image_end = (uintptr_t)__s_mode_image_end;
+    const usize high_boot_bottom = (usize)__s_mode_boot_stack_bottom;
+    const usize high_boot_top = (usize)__s_mode_boot_stack_top;
+    const usize high_trap_top = (usize)(trap_stack + sizeof(trap_stack));
+    const usize high_trap_entry = (usize)(void (*)(void))s_trap_entry;
+    const usize high_image_start = (usize)__s_mode_image_start;
+    const usize high_image_end = (usize)__s_mode_image_end;
     if (current_satp != s_mode_satp_expected || (current_satp >> 60U) != 8U ||
         current_pc < high_image_start || current_pc >= high_image_end ||
         current_sp <= high_boot_bottom || current_sp > high_boot_top ||
@@ -606,13 +612,12 @@ _Noreturn void s_mode_sv39_high_entry(void)
     MemoryInfo memory;
     if (!memory_get_info(&memory))
         s_mode_fail("post-paging memory info");
-    const uintptr_t root_physical = boot_vm_space.address_space.root_physical;
-    const uintptr_t root_virtual_expected =
-        (uintptr_t)VM_LAYOUT_DIRECT_MAP_BASE +
-        (root_physical - memory.physical_base);
+    const usize root_physical = boot_vm_space.address_space.root_physical;
+    const usize root_virtual_expected = (usize)VM_LAYOUT_DIRECT_MAP_BASE +
+                                        (root_physical - memory.physical_base);
     void* root_virtual =
         memory_phys_to_virt(root_physical, (size_t)SV39_PAGE_4K);
-    if ((uintptr_t)root_virtual != root_virtual_expected ||
+    if ((usize)root_virtual != root_virtual_expected ||
         !sv39_validate(&boot_vm_space.address_space))
         s_mode_fail("post-paging page-table direct-map access");
 
@@ -621,12 +626,12 @@ _Noreturn void s_mode_sv39_high_entry(void)
     if (!boot_vm_validate(&boot_vm_space, &kernel_layout, &platform))
         s_mode_fail("post-paging boot-map validation");
 
-    const uintptr_t probe_page = memory_page_alloc();
+    const usize probe_page = memory_page_alloc();
     if (probe_page == 0U)
         s_mode_fail("post-paging page allocation");
-    volatile uint64_t* probe =
-        (volatile uint64_t*)memory_phys_to_virt(probe_page, sizeof(uint64_t));
-    const uint64_t probe_value = UINT64_C(0x5356394143544956);
+    volatile u64* probe =
+        (volatile u64*)memory_phys_to_virt(probe_page, sizeof(u64));
+    const u64 probe_value = UINT64_C(0x5356394143544956);
     if (probe == NULL)
         s_mode_fail("post-paging PA-to-VA conversion");
     *probe = probe_value;
@@ -639,12 +644,12 @@ _Noreturn void s_mode_sv39_high_entry(void)
         s_mode_fail("identity-map retirement");
     __asm__ volatile("sfence.vma zero, zero" ::: "memory");
 
-    uintptr_t retired_pc;
-    uintptr_t retired_sp;
-    uintptr_t retired_stvec;
-    uintptr_t retired_sscratch;
-    uint64_t retired_satp;
-    uint64_t retired_sstatus;
+    usize retired_pc;
+    usize retired_sp;
+    usize retired_stvec;
+    usize retired_sscratch;
+    u64 retired_satp;
+    u64 retired_sstatus;
     __asm__ volatile("auipc %0, 0" : "=r"(retired_pc));
     __asm__ volatile("mv %0, sp" : "=r"(retired_sp));
     __asm__ volatile("csrr %0, stvec" : "=r"(retired_stvec));
@@ -654,17 +659,16 @@ _Noreturn void s_mode_sv39_high_entry(void)
     if (retired_satp != s_mode_satp_expected || (retired_sstatus & 2U) != 0U ||
         retired_pc < high_image_start || retired_pc >= high_image_end ||
         retired_sp <= high_boot_bottom || retired_sp > high_boot_top ||
-        retired_stvec != (uintptr_t)(void (*)(void))s_trap_entry ||
-        retired_sscratch != (uintptr_t)(trap_stack + sizeof(trap_stack)) ||
+        retired_stvec != (usize)(void (*)(void))s_trap_entry ||
+        retired_sscratch != (usize)(trap_stack + sizeof(trap_stack)) ||
         !boot_vm_validate_retired(&boot_vm_space, &kernel_layout, &platform))
         s_mode_fail("post-retirement high-half or page-table validation");
 
-    const uintptr_t retired_probe_page = memory_page_alloc();
+    const usize retired_probe_page = memory_page_alloc();
     if (retired_probe_page == 0U)
         s_mode_fail("post-retirement page allocation");
-    volatile uint64_t* retired_probe =
-        (volatile uint64_t*)memory_phys_to_virt(retired_probe_page,
-                                                sizeof(uint64_t));
+    volatile u64* retired_probe =
+        (volatile u64*)memory_phys_to_virt(retired_probe_page, sizeof(u64));
     if (retired_probe == NULL) {
         (void)memory_page_free(retired_probe_page);
         s_mode_fail("post-retirement PA-to-VA conversion");
@@ -683,19 +687,20 @@ _Noreturn void s_mode_sv39_high_entry(void)
     s_mode_start_scheduler();
 }
 
-_Noreturn void s_mode_main(uintptr_t hart_id, const void* dtb)
+_Noreturn void
+s_mode_main(usize hart_id, const void* dtb)
 {
     if (hart_id != 0U)
         s_mode_fail("unsupported hart id");
-    if (dtb == NULL || (((uintptr_t)dtb & 7U) != 0U))
+    if (dtb == NULL || (((usize)dtb & 7U) != 0U))
         s_mode_fail("missing or unaligned DTB pointer");
 
     s_mode_console_write("zclpos: OpenSBI S-mode entry\n");
 
-    const uintptr_t image_start = (uintptr_t)__s_mode_image_start;
-    const uintptr_t image_end = (uintptr_t)__s_mode_image_end;
+    const usize image_start = (usize)__s_mode_image_start;
+    const usize image_end = (usize)__s_mode_image_end;
     s_mode_image_physical_start = image_start;
-    if (!memory_init((uintptr_t)dtb, image_start, image_end))
+    if (!memory_init((usize)dtb, image_start, image_end))
         s_mode_fail("FDT or physical memory initialization");
 
     MemoryInfo memory;
@@ -725,7 +730,7 @@ _Noreturn void s_mode_main(uintptr_t hart_id, const void* dtb)
         if (!memory_get_firmware_reservation(index, &reservation))
             s_mode_fail("firmware reservation query");
         s_mode_console_write("zclpos: firmware-reserved base=");
-        s_mode_console_hex((uint64_t)reservation.physical_base);
+        s_mode_console_hex((u64)reservation.physical_base);
         s_mode_console_write(" size=");
         s_mode_console_hex(reservation.size);
         s_mode_console_write("\n");
@@ -737,21 +742,21 @@ _Noreturn void s_mode_main(uintptr_t hart_id, const void* dtb)
         s_mode_fail("Sv39 boot page-table construction");
 
     BootVmInfo vm_info;
-    uint64_t satp_value;
+    u64 satp_value;
     if (!boot_vm_get_info(&boot_vm_space, &vm_info) ||
         !sv39_build_satp(&boot_vm_space.address_space, 0U, &satp_value))
         s_mode_fail("Sv39 page-table validation or SATP preparation");
 
-    uintptr_t high_entry;
-    uintptr_t high_stack;
-    uintptr_t high_stvec;
-    uintptr_t high_sscratch;
-    if (!s_mode_kernel_alias((uintptr_t)(void (*)(void))s_mode_sv39_high_entry,
+    usize high_entry;
+    usize high_stack;
+    usize high_stvec;
+    usize high_sscratch;
+    if (!s_mode_kernel_alias((usize)(void (*)(void))s_mode_sv39_high_entry,
                              &high_entry) ||
-        !s_mode_kernel_alias((uintptr_t)__s_mode_boot_stack_top, &high_stack) ||
-        !s_mode_kernel_alias((uintptr_t)(void (*)(void))s_trap_entry,
+        !s_mode_kernel_alias((usize)__s_mode_boot_stack_top, &high_stack) ||
+        !s_mode_kernel_alias((usize)(void (*)(void))s_trap_entry,
                              &high_stvec) ||
-        !s_mode_kernel_alias((uintptr_t)(trap_stack + sizeof(trap_stack)),
+        !s_mode_kernel_alias((usize)(trap_stack + sizeof(trap_stack)),
                              &high_sscratch) ||
         !s_mode_transition_preflight(satp_value,
                                      high_entry,
