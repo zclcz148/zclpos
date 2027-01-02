@@ -25,22 +25,16 @@ typedef struct {
 #define ARCH_S_STATUS_SPP           (u64_c(1) << 8)
 #define ARCH_S_INITIAL_STATUS       ARCH_S_STATUS_SPP
 
-_Static_assert(sizeof(ArchSTrapFrame) == ARCH_S_TRAP_FRAME_SIZE,
-               "S-mode trap frame size mismatch");
-_Static_assert(offsetof(ArchSTrapFrame, x[1]) == 8U,
-               "S-mode trap frame ra offset mismatch");
-_Static_assert(offsetof(ArchSTrapFrame, x[2]) == 16U,
-               "S-mode trap frame sp offset mismatch");
-_Static_assert(offsetof(ArchSTrapFrame, x[31]) == 248U,
-               "S-mode trap frame t6 offset mismatch");
-_Static_assert(offsetof(ArchSTrapFrame, sepc) == 256U,
-               "S-mode trap frame sepc offset mismatch");
+_Static_assert(sizeof(ArchSTrapFrame) == ARCH_S_TRAP_FRAME_SIZE, "S-mode trap frame size mismatch");
+_Static_assert(offsetof(ArchSTrapFrame, x[1]) == 8U, "S-mode trap frame ra offset mismatch");
+_Static_assert(offsetof(ArchSTrapFrame, x[2]) == 16U, "S-mode trap frame sp offset mismatch");
+_Static_assert(offsetof(ArchSTrapFrame, x[31]) == 248U, "S-mode trap frame t6 offset mismatch");
+_Static_assert(offsetof(ArchSTrapFrame, sepc) == 256U, "S-mode trap frame sepc offset mismatch");
 _Static_assert(offsetof(ArchSTrapFrame, sstatus) == 264U,
                "S-mode trap frame sstatus offset mismatch");
 _Static_assert(offsetof(ArchSTrapFrame, scause) == 272U,
                "S-mode trap frame scause offset mismatch");
-_Static_assert(offsetof(ArchSTrapFrame, stval) == 280U,
-               "S-mode trap frame stval offset mismatch");
+_Static_assert(offsetof(ArchSTrapFrame, stval) == 280U, "S-mode trap frame stval offset mismatch");
 
 /*
  * Persistent task-owned storage for one resumable S-mode execution context.
@@ -105,11 +99,10 @@ bool arch_s_trap_task_context_init_entry(ArchSTrapTaskContext* context,
                                          usize                 entry_pc,
                                          usize                 stack_top,
                                          usize                 argument,
-                                         usize return_trampoline);
+                                         usize                 return_trampoline);
 
 /* Copy a live 16-byte-aligned per-hart trap frame into task-owned storage. */
 ArchSTrapFrame* arch_s_trap_task_context_frame(ArchSTrapTaskContext* context);
-bool            arch_s_trap_task_context_save(ArchSTrapTaskContext* context,
-                                              const ArchSTrapFrame* frame);
+bool arch_s_trap_task_context_save(ArchSTrapTaskContext* context, const ArchSTrapFrame* frame);
 
 #endif

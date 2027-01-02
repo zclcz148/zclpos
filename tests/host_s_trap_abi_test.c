@@ -6,10 +6,10 @@
 int
 main(void)
 {
-    const usize entry             = (usize)u64_c(0x80200000);
-    const usize stack_top         = (usize)u64_c(0x80400000);
-    const usize argument          = (usize)u64_c(0x1234);
-    const usize return_trampoline = (usize)u64_c(0x80201000);
+    const usize entry                                                 = (usize)u64_c(0x80200000);
+    const usize stack_top                                             = (usize)u64_c(0x80400000);
+    const usize argument                                              = (usize)u64_c(0x1234);
+    const usize return_trampoline                                     = (usize)u64_c(0x80201000);
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame live         = { 0 };
     ArchSTrapTaskContext                                 task_context = { 0 };
 
@@ -27,10 +27,8 @@ main(void)
         return 3;
     ArchSTrapFrame* first_run = arch_s_trap_task_context_frame(&task_context);
     if (first_run == NULL || first_run->sepc != (u64)entry ||
-        first_run->x[1] != (u64)return_trampoline ||
-        first_run->x[2] != (u64)stack_top ||
-        first_run->x[10] != (u64)argument ||
-        first_run->sstatus != ARCH_S_INITIAL_STATUS ||
+        first_run->x[1] != (u64)return_trampoline || first_run->x[2] != (u64)stack_top ||
+        first_run->x[10] != (u64)argument || first_run->sstatus != ARCH_S_INITIAL_STATUS ||
         first_run->scause != 0U || first_run->stval != 0U)
         return 4;
     for (size_t i = 0; i < 32U; ++i) {
@@ -76,10 +74,9 @@ main(void)
     ArchSTrapFrame* saved = arch_s_trap_task_context_frame(&task_context);
     if (saved == NULL || saved == &live || ((usize)saved & (usize)15U) != 0U)
         return 10;
-    if (saved->x[0] != 0U || saved->x[1] != live.x[1] ||
-        saved->x[2] != live.x[2] || saved->sepc != live.sepc ||
-        saved->sstatus != live.sstatus || saved->scause != live.scause ||
-        saved->stval != live.stval)
+    if (saved->x[0] != 0U || saved->x[1] != live.x[1] || saved->x[2] != live.x[2] ||
+        saved->sepc != live.sepc || saved->sstatus != live.sstatus ||
+        saved->scause != live.scause || saved->stval != live.stval)
         return 11;
 
     /* Mutating the trap-stack frame must not mutate task-owned state. */

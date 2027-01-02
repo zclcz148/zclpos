@@ -89,18 +89,9 @@ int
 main(void)
 {
     if (!arch_s_scheduler_init() ||
-        !arch_s_task_init(&task,
-                          stack_task,
-                          sizeof(stack_task),
-                          task_entry,
-                          NULL) ||
-        !arch_s_task_init(&idle,
-                          stack_idle,
-                          sizeof(stack_idle),
-                          idle_entry,
-                          NULL) ||
-        !arch_s_scheduler_add_task(&task) ||
-        !arch_s_scheduler_set_idle_task(&idle) ||
+        !arch_s_task_init(&task, stack_task, sizeof(stack_task), task_entry, NULL) ||
+        !arch_s_task_init(&idle, stack_idle, sizeof(stack_idle), idle_entry, NULL) ||
+        !arch_s_scheduler_add_task(&task) || !arch_s_scheduler_set_idle_task(&idle) ||
         !arch_s_scheduler_enable_timer_preemption())
         return 1;
 
@@ -108,30 +99,24 @@ main(void)
         return 2;
 
     /* A corrupted/out-of-range SP is rejected before the task frame is saved. */
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
-        make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5),
-                   0x0f00U,
-                   (usize)stack_task + sizeof(stack_task) + 16U);
-    if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
-        !task.context.valid)
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
+        ArchSTrapFrame frame = make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5),
+                                          0x0f00U,
+                                          (usize)stack_task + sizeof(stack_task) + 16U);
+    if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING || !task.context.valid)
         return 3;
 
     /* A timer tick must preserve the sole READY task, not select idle. */
-    frame = make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5),
-                       0x1000U,
-                       (usize)(stack_task + 512U));
-    if (s_trap_handler(&frame) != &task.context.frame ||
-        task.state != ARCH_S_TASK_RUNNING ||
+    frame = make_frame(ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5), 0x1000U, (usize)(stack_task + 512U));
+    if (s_trap_handler(&frame) != &task.context.frame || task.state != ARCH_S_TASK_RUNNING ||
         idle.state != ARCH_S_TASK_IDLE_READY)
         return 4;
 
     /* A voluntary yield with no peer also resumes the same task. */
     frame       = make_frame(u64_c(3), 0x2000U, (usize)(stack_task + 512U));
     frame.x[16] = ARCH_S_TASK_SYSCALL_YIELD;
-    if (s_trap_handler(&frame) != &task.context.frame ||
-        task.state != ARCH_S_TASK_RUNNING ||
-        task.context.frame.sepc != u64_c(0x2004) ||
-        idle.state != ARCH_S_TASK_IDLE_READY)
+    if (s_trap_handler(&frame) != &task.context.frame || task.state != ARCH_S_TASK_RUNNING ||
+        task.context.frame.sepc != u64_c(0x2004) || idle.state != ARCH_S_TASK_IDLE_READY)
         return 5;
 
     if (task.dispatch_count < 3U || task.runtime_ticks == 0U ||

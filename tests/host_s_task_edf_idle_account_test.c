@@ -101,13 +101,8 @@ main(void)
 {
     if (!arch_s_scheduler_init() ||
         !arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry, NULL) ||
-        !arch_s_task_init(&idle_task,
-                          stack_idle,
-                          sizeof(stack_idle),
-                          task_entry,
-                          NULL) ||
-        !arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_set_idle_task(&idle_task) ||
+        !arch_s_task_init(&idle_task, stack_idle, sizeof(stack_idle), task_entry, NULL) ||
+        !arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_set_idle_task(&idle_task) ||
         !arch_s_scheduler_enable_edf(u64_c(800), u64_c(2000)) ||
         !arch_s_task_set_reservation(&task_a, u64_c(1000), u64_c(200)))
         return 1;
@@ -120,8 +115,7 @@ main(void)
     /* Complete the initial job immediately, then spend most of the period idle. */
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
         ArchSTrapFrame frame = complete_frame((usize)(stack_a + 512U));
-    if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        mock_deadline != u64_c(2000))
+    if (s_trap_handler(&frame) != &idle_task.context.frame || mock_deadline != u64_c(2000))
         return 3;
 
     /* The release interrupt must move last_account forward without task charge. */
@@ -137,10 +131,8 @@ main(void)
 
     RtReservation reservation = { 0 };
     if (!arch_s_scheduler_get_reservation(&task_a, &reservation) ||
-        reservation.completed_jobs != u64_c(2) ||
-        reservation.remaining_budget != u64_c(150) ||
-        reservation.budget_exhaustions != 0U ||
-        reservation.deadline_misses != 0U)
+        reservation.completed_jobs != u64_c(2) || reservation.remaining_budget != u64_c(150) ||
+        reservation.budget_exhaustions != 0U || reservation.deadline_misses != 0U)
         return 6;
 
     puts(

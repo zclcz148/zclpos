@@ -50,8 +50,7 @@ typedef struct {
 /* fdt_physical_address is the DTB physical address supplied by the boot ABI.
  * Early boot must still provide an identity mapping for the DTB while parsing.
  */
-bool
-memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end);
+bool memory_init(usize fdt_physical_address, usize kernel_begin, usize kernel_end);
 
 /*
  * Translate a RAM physical range into an accessible kernel pointer. Before the

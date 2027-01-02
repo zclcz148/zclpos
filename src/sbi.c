@@ -48,27 +48,13 @@ sbi_get_spec_version(void)
 SbiRet
 sbi_probe_extension(u64 extension_id)
 {
-    return sbi_ecall(SBI_EXT_BASE,
-                     SBI_BASE_PROBE_EXTENSION,
-                     extension_id,
-                     0,
-                     0,
-                     0,
-                     0,
-                     0);
+    return sbi_ecall(SBI_EXT_BASE, SBI_BASE_PROBE_EXTENSION, extension_id, 0, 0, 0, 0, 0);
 }
 
 SbiRet
 sbi_set_timer(u64 absolute_time)
 {
-    return sbi_ecall(SBI_EXT_TIME,
-                     SBI_TIME_SET_TIMER,
-                     absolute_time,
-                     0,
-                     0,
-                     0,
-                     0,
-                     0);
+    return sbi_ecall(SBI_EXT_TIME, SBI_TIME_SET_TIMER, absolute_time, 0, 0, 0, 0, 0);
 }
 
 bool

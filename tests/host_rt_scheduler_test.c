@@ -10,15 +10,11 @@ test_admission(void)
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, u64_c(1) << 32);
     assert(scheduler.initialized);
-    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 300, 1000) ==
-           RT_SCHEDULER_OK);
-    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 300, 1000) ==
-           RT_SCHEDULER_EBUSY);
-    assert(rt_scheduler_reserve(&scheduler, 1, 1000, 700, 1000) ==
-           RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 300, 1000) == RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 300, 1000) == RT_SCHEDULER_EBUSY);
+    assert(rt_scheduler_reserve(&scheduler, 1, 1000, 700, 1000) == RT_SCHEDULER_OK);
     assert(rt_scheduler_utilization(&scheduler) == 1000);
-    assert(rt_scheduler_reserve(&scheduler, 1, 1000, 701, 1000) ==
-           RT_SCHEDULER_EBUSY);
+    assert(rt_scheduler_reserve(&scheduler, 1, 1000, 701, 1000) == RT_SCHEDULER_EBUSY);
     assert(rt_scheduler_reserve(&scheduler, 1, 1000, 1, 999) ==
            RT_SCHEDULER_EINVAL); /* implicit deadlines only */
     assert(rt_scheduler_charge_permille(1, 2000) == 1);
@@ -37,18 +33,14 @@ test_edf_accounting_and_completion(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, 10000);
-    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) ==
-           RT_SCHEDULER_OK);
-    assert(rt_scheduler_reserve(&scheduler, 1, 800, 300, 800) ==
-           RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) == RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 1, 800, 300, 800) == RT_SCHEDULER_OK);
     assert(rt_scheduler_all_reserved(&scheduler));
     assert(rt_scheduler_start(&scheduler, 100) == RT_SCHEDULER_OK);
     assert(rt_scheduler_start(&scheduler, 100) == RT_SCHEDULER_EINVAL);
     /* Duplicate reservations retain EBUSY after the scheduler is active. */
-    assert(rt_scheduler_reserve(&scheduler, 1, 800, 300, 800) ==
-           RT_SCHEDULER_EBUSY);
-    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) ==
-           RT_SCHEDULER_EBUSY);
+    assert(rt_scheduler_reserve(&scheduler, 1, 800, 300, 800) == RT_SCHEDULER_EBUSY);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 200, 1000) == RT_SCHEDULER_EBUSY);
     assert(rt_scheduler_pick(&scheduler, 0, false) == 1);
     assert(rt_scheduler_set_runnable(&scheduler, 1, false) == RT_SCHEDULER_OK);
     assert(!scheduler.tasks[1].runnable);
@@ -74,8 +66,7 @@ test_budget_exhaustion_and_idle(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 1, 1000, 10000);
-    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 100, 1000) ==
-           RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 1000, 100, 1000) == RT_SCHEDULER_OK);
     assert(rt_scheduler_start(&scheduler, 0) == RT_SCHEDULER_OK);
     rt_scheduler_account(&scheduler, 0, 99);
     assert(scheduler.tasks[0].remaining_budget == 1);
@@ -92,10 +83,8 @@ test_release_catchup_and_deadline_miss(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 2, 1000, 10000);
-    assert(rt_scheduler_reserve(&scheduler, 0, 100, 20, 100) ==
-           RT_SCHEDULER_OK);
-    assert(rt_scheduler_reserve(&scheduler, 1, 200, 20, 200) ==
-           RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 100, 20, 100) == RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 1, 200, 20, 200) == RT_SCHEDULER_OK);
     assert(rt_scheduler_start(&scheduler, 1000) == RT_SCHEDULER_OK);
 
     assert(rt_scheduler_complete(&scheduler, 0, 1020) == RT_SCHEDULER_OK);
@@ -118,15 +107,12 @@ test_timer_event_and_wraparound(void)
 {
     RtScheduler scheduler;
     rt_scheduler_init(&scheduler, 1, 1000, 10000);
-    assert(rt_scheduler_reserve(&scheduler, 0, 100, 20, 100) ==
-           RT_SCHEDULER_OK);
+    assert(rt_scheduler_reserve(&scheduler, 0, 100, 20, 100) == RT_SCHEDULER_OK);
     const u64 start = UINT64_MAX - 49;
     assert(rt_scheduler_start(&scheduler, start) == RT_SCHEDULER_OK);
     assert(rt_scheduler_next_event(&scheduler, start, 0, 50) == start + 20);
-    assert(rt_scheduler_next_event(&scheduler, start + 10, 0, 50) ==
-           start + 30);
-    assert(rt_scheduler_next_event(&scheduler, start + 10, 1, 50) ==
-           start + 100);
+    assert(rt_scheduler_next_event(&scheduler, start + 10, 0, 50) == start + 30);
+    assert(rt_scheduler_next_event(&scheduler, start + 10, 1, 50) == start + 100);
 }
 
 int

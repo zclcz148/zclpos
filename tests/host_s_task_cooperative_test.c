@@ -68,10 +68,10 @@ make_yield_frame(u64 pc, usize sp)
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
     frame.scause                                               = u64_c(3);
     frame.sepc                                                 = pc;
-    frame.sstatus = ARCH_S_INITIAL_STATUS;
-    frame.x[2]    = (u64)sp;
-    frame.x[16]   = ARCH_S_TASK_SYSCALL_YIELD;
-    frame.x[17]   = ARCH_S_TASK_TRAP_MAGIC;
+    frame.sstatus                                              = ARCH_S_INITIAL_STATUS;
+    frame.x[2]                                                 = (u64)sp;
+    frame.x[16]                                                = ARCH_S_TASK_SYSCALL_YIELD;
+    frame.x[17]                                                = ARCH_S_TASK_TRAP_MAGIC;
     return frame;
 }
 
@@ -81,25 +81,21 @@ main(void)
     if (!arch_s_scheduler_init() ||
         !arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry, NULL) ||
         !arch_s_task_init(&task_b, stack_b, sizeof(stack_b), task_entry, NULL) ||
-        !arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_add_task(&task_b))
+        !arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_add_task(&task_b))
         return 1;
 
     if (arch_s_scheduler_enable_timer_preemption())
         return 2;
-    if (arch_s_scheduler_first_frame() != &task_a.context.frame ||
-        time_read_attempts != 0U)
+    if (arch_s_scheduler_first_frame() != &task_a.context.frame || time_read_attempts != 0U)
         return 3;
 
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
-        make_yield_frame(0x1000U, (usize)(stack_a + 512U));
-    if (s_trap_handler(&frame) != &task_b.context.frame ||
-        time_read_attempts != 0U)
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
+        ArchSTrapFrame frame = make_yield_frame(0x1000U, (usize)(stack_a + 512U));
+    if (s_trap_handler(&frame) != &task_b.context.frame || time_read_attempts != 0U)
         return 4;
 
     frame = make_yield_frame(0x2000U, (usize)(stack_b + 512U));
-    if (s_trap_handler(&frame) != &task_a.context.frame ||
-        time_read_attempts != 0U ||
+    if (s_trap_handler(&frame) != &task_a.context.frame || time_read_attempts != 0U ||
         arch_s_scheduler_context_switch_count() != 2U)
         return 5;
 

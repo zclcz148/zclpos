@@ -31,13 +31,11 @@ main(void)
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
 
     frame.scause = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(5);
-    if (s_trap_handler(&frame) != &selected_frame || interrupt_calls != 1U ||
-        exception_calls != 0U)
+    if (s_trap_handler(&frame) != &selected_frame || interrupt_calls != 1U || exception_calls != 0U)
         return 1;
 
     frame.scause = u64_c(8);
-    if (s_trap_handler(&frame) != &frame || interrupt_calls != 1U ||
-        exception_calls != 1U)
+    if (s_trap_handler(&frame) != &frame || interrupt_calls != 1U || exception_calls != 1U)
         return 2;
 
     /* An unaligned selected frame must never reach the assembly epilogue. */

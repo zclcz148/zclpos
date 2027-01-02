@@ -62,14 +62,10 @@ bool sv39_map(Sv39AddressSpace* space,
  * If removed is non-NULL, its physical_address is the translation of the
  * supplied virtual_address, not necessarily the leaf's physical base.
  */
-bool sv39_unmap(Sv39AddressSpace* space,
-                u64               virtual_address,
-                Sv39Translation*  removed);
+bool sv39_unmap(Sv39AddressSpace* space, u64 virtual_address, Sv39Translation* removed);
 
 /* Returns the translated physical address, leaf size, and protection flags. */
-bool sv39_translate(const Sv39AddressSpace* space,
-                    u64                     virtual_address,
-                    Sv39Translation*        out);
+bool sv39_translate(const Sv39AddressSpace* space, u64 virtual_address, Sv39Translation* out);
 bool sv39_get_info(const Sv39AddressSpace* space, Sv39Info* out);
 
 bool sv39_validate(const Sv39AddressSpace* space);

@@ -133,8 +133,7 @@ s_mode_kernel_alias(usize physical_address, usize* virtual_address_out)
     if (UINT64_MAX - VM_LAYOUT_KERNEL_BASE < offset)
         return false;
     const u64 virtual_address = VM_LAYOUT_KERNEL_BASE + offset;
-    if (virtual_address > UINTPTR_MAX ||
-        !vm_layout_is_canonical(virtual_address))
+    if (virtual_address > UINTPTR_MAX || !vm_layout_is_canonical(virtual_address))
         return false;
     *virtual_address_out = (usize)virtual_address;
     return true;
@@ -148,8 +147,7 @@ s_mode_mapping_matches(const Sv39AddressSpace* space,
 {
     Sv39Translation translation;
     return sv39_translate(space, virtual_address, &translation) &&
-           translation.physical_address == expected_physical &&
-           translation.flags == expected_flags;
+           translation.physical_address == expected_physical && translation.flags == expected_flags;
 }
 
 static bool
@@ -162,16 +160,14 @@ s_mode_transition_preflight(u64   satp_value,
     const usize boot_stack_bottom = (usize)__s_mode_boot_stack_bottom;
     const usize boot_stack_top    = (usize)__s_mode_boot_stack_top;
     const usize trap_stack_top    = (usize)(trap_stack + sizeof(trap_stack));
-    const usize entry_physical = (usize)(void (*)(void))s_mode_sv39_high_entry;
-    const usize trap_physical  = (usize)(void (*)(void))s_trap_entry;
-    const usize root_physical  = boot_vm_space.address_space.root_physical;
-    const u64   satp_mode      = satp_value >> 60U;
+    const usize entry_physical    = (usize)(void (*)(void))s_mode_sv39_high_entry;
+    const usize trap_physical     = (usize)(void (*)(void))s_trap_entry;
+    const usize root_physical     = boot_vm_space.address_space.root_physical;
+    const u64   satp_mode         = satp_value >> 60U;
 
     MemoryInfo memory;
-    if (!memory_get_info(&memory) || memory_direct_map_is_active() ||
-        satp_mode != 8U ||
-        (satp_value & ((u64_c(1) << 44U) - 1U)) !=
-            ((u64)root_physical >> 12U) ||
+    if (!memory_get_info(&memory) || memory_direct_map_is_active() || satp_mode != 8U ||
+        (satp_value & ((u64_c(1) << 44U) - 1U)) != ((u64)root_physical >> 12U) ||
         ((satp_value >> 44U) & u64_c(0xffff)) != 0U)
         return false;
 
@@ -182,8 +178,7 @@ s_mode_transition_preflight(u64   satp_value,
     if ((current_satp >> 60U) != 0U || (current_sstatus & 2U) != 0U)
         return false;
 
-    if (boot_stack_bottom >= boot_stack_top ||
-        trap_stack_top < (usize)sizeof(u64) ||
+    if (boot_stack_bottom >= boot_stack_top || trap_stack_top < (usize)sizeof(u64) ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
                                 (u64)entry_physical,
                                 entry_physical,
@@ -209,9 +204,9 @@ s_mode_transition_preflight(u64   satp_value,
     if (!s_mode_kernel_alias(entry_physical, &expected_entry) ||
         !s_mode_kernel_alias(trap_physical, &expected_stvec) ||
         !s_mode_kernel_alias(boot_stack_top, &expected_stack) ||
-        !s_mode_kernel_alias(trap_stack_top, &expected_sscratch) ||
-        high_entry != expected_entry || high_stvec != expected_stvec ||
-        high_stack != expected_stack || high_sscratch != expected_sscratch ||
+        !s_mode_kernel_alias(trap_stack_top, &expected_sscratch) || high_entry != expected_entry ||
+        high_stvec != expected_stvec || high_stack != expected_stack ||
+        high_sscratch != expected_sscratch ||
         !s_mode_mapping_matches(&boot_vm_space.address_space,
                                 high_entry,
                                 entry_physical,
@@ -232,13 +227,10 @@ s_mode_transition_preflight(u64   satp_value,
 
     /* Every page-table page is allocator-owned RAM and therefore direct-map
      eligible. Check the root explicitly before changing the PA->VA policy. */
-    if (memory_phys_to_virt(root_physical, (size_t)SV39_PAGE_4K) !=
-            (void*)root_physical ||
-        root_physical < memory.physical_base ||
-        root_physical >= memory.physical_limit)
+    if (memory_phys_to_virt(root_physical, (size_t)SV39_PAGE_4K) != (void*)root_physical ||
+        root_physical < memory.physical_base || root_physical >= memory.physical_limit)
         return false;
-    const u64 root_direct =
-        VM_LAYOUT_DIRECT_MAP_BASE + (u64)(root_physical - memory.physical_base);
+    const u64 root_direct = VM_LAYOUT_DIRECT_MAP_BASE + (u64)(root_physical - memory.physical_base);
     return s_mode_mapping_matches(&boot_vm_space.address_space,
                                   root_direct,
                                   root_physical,
@@ -251,10 +243,8 @@ s_mode_linker_address_to_physical(usize address)
     /* Linker-symbol relocations follow the active PC-relative alias. Before
      paging they are PAs; from the high-half alias convert them back to PAs
      for the generic boot-VM validator. */
-    if (address >= (usize)VM_LAYOUT_KERNEL_BASE &&
-        address < (usize)VM_LAYOUT_KERNEL_LIMIT)
-        return s_mode_image_physical_start +
-               (address - (usize)VM_LAYOUT_KERNEL_BASE);
+    if (address >= (usize)VM_LAYOUT_KERNEL_BASE && address < (usize)VM_LAYOUT_KERNEL_LIMIT)
+        return s_mode_image_physical_start + (address - (usize)VM_LAYOUT_KERNEL_BASE);
     return address;
 }
 
@@ -262,23 +252,16 @@ static BootVmKernelLayout
 s_mode_kernel_layout(void)
 {
     return (BootVmKernelLayout){
-        .image_start =
-            s_mode_linker_address_to_physical((usize)__s_mode_image_start),
-        .image_end =
-            s_mode_linker_address_to_physical((usize)__s_mode_image_end),
-        .text_start =
-            s_mode_linker_address_to_physical((usize)__s_mode_text_start),
-        .text_end = s_mode_linker_address_to_physical((usize)__s_mode_text_end),
-        .rodata_start =
-            s_mode_linker_address_to_physical((usize)__s_mode_rodata_start),
-        .rodata_end =
-            s_mode_linker_address_to_physical((usize)__s_mode_rodata_end),
-        .data_start =
-            s_mode_linker_address_to_physical((usize)__s_mode_data_start),
-        .data_end = s_mode_linker_address_to_physical((usize)__s_mode_data_end),
-        .bss_start =
-            s_mode_linker_address_to_physical((usize)__s_mode_bss_start),
-        .bss_end = s_mode_linker_address_to_physical((usize)__s_mode_bss_end),
+        .image_start  = s_mode_linker_address_to_physical((usize)__s_mode_image_start),
+        .image_end    = s_mode_linker_address_to_physical((usize)__s_mode_image_end),
+        .text_start   = s_mode_linker_address_to_physical((usize)__s_mode_text_start),
+        .text_end     = s_mode_linker_address_to_physical((usize)__s_mode_text_end),
+        .rodata_start = s_mode_linker_address_to_physical((usize)__s_mode_rodata_start),
+        .rodata_end   = s_mode_linker_address_to_physical((usize)__s_mode_rodata_end),
+        .data_start   = s_mode_linker_address_to_physical((usize)__s_mode_data_start),
+        .data_end     = s_mode_linker_address_to_physical((usize)__s_mode_data_end),
+        .bss_start    = s_mode_linker_address_to_physical((usize)__s_mode_bss_start),
+        .bss_end      = s_mode_linker_address_to_physical((usize)__s_mode_bss_end),
     };
 }
 
@@ -344,29 +327,21 @@ task_c_entry(void* argument)
 
     /* Equal-deadline EDF ties follow task registration order: A, then B. */
     const ArchIrqState wake_test_irq_state = arch_irq_save();
-    const bool         blocked_count_valid =
-        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 2U;
-    const size_t wake_one_count =
-        arch_s_wait_queue_wake_one(&s_mode_wait_queue);
-    const bool wake_one_valid =
-        wake_one_count == 1U &&
-        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 1U &&
-        task_a.state == ARCH_S_TASK_READY &&
-        task_b.state == ARCH_S_TASK_BLOCKED;
-    const size_t wake_all_count =
-        arch_s_wait_queue_wake_all(&s_mode_wait_queue);
-    const bool wake_all_valid =
-        wake_all_count == 1U &&
-        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 0U &&
+    const bool   blocked_count_valid = arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 2U;
+    const size_t wake_one_count      = arch_s_wait_queue_wake_one(&s_mode_wait_queue);
+    const bool   wake_one_valid =
+        wake_one_count == 1U && arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 1U &&
+        task_a.state == ARCH_S_TASK_READY && task_b.state == ARCH_S_TASK_BLOCKED;
+    const size_t wake_all_count = arch_s_wait_queue_wake_all(&s_mode_wait_queue);
+    const bool   wake_all_valid =
+        wake_all_count == 1U && arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 0U &&
         task_a.state == ARCH_S_TASK_READY && task_b.state == ARCH_S_TASK_READY;
-    wait_queue_wake_policy_passed = blocked_count_valid && wake_one_valid &&
-                                    wake_all_valid;
+    wait_queue_wake_policy_passed = blocked_count_valid && wake_one_valid && wake_all_valid;
     arch_irq_restore(wake_test_irq_state);
     if (!wait_queue_wake_policy_passed)
         s_mode_fail("wait queue FIFO wake-one/wake-all");
     arch_s_task_yield();
-    if (!arch_s_semaphore_post(&s_mode_semaphore) ||
-        !arch_s_semaphore_post(&s_mode_semaphore) ||
+    if (!arch_s_semaphore_post(&s_mode_semaphore) || !arch_s_semaphore_post(&s_mode_semaphore) ||
         arch_s_semaphore_waiter_count(&s_mode_semaphore) != 0U)
         s_mode_fail("semaphore post/wake");
 
@@ -385,35 +360,30 @@ idle_entry(void* argument)
 {
     (void)argument;
     /* Stay idle across periodic releases; stop only after every task exits. */
-    while (task_a.state != ARCH_S_TASK_DEAD ||
-           task_b.state != ARCH_S_TASK_DEAD || task_c.state != ARCH_S_TASK_DEAD)
+    while (task_a.state != ARCH_S_TASK_DEAD || task_b.state != ARCH_S_TASK_DEAD ||
+           task_c.state != ARCH_S_TASK_DEAD)
         __asm__ volatile("wfi" ::: "memory");
 
     /* Freeze the measurement window before printing a consistent snapshot. */
     if (arch_s_timer_is_armed() && !arch_s_timer_stop())
         s_mode_fail("timer stop after stress workload");
 
-    const bool tasks_finished = task_a_finished && task_b_finished &&
-                                task_c_finished;
-    const bool wait_queue_valid =
-        task_a_wait_resumed && task_b_wait_resumed &&
-        wait_queue_wake_policy_passed &&
-        arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 0U;
-    const bool semaphore_valid =
-        task_a_semaphore_acquired && task_b_semaphore_acquired &&
-        arch_s_semaphore_waiter_count(&s_mode_semaphore) == 0U;
+    const bool tasks_finished   = task_a_finished && task_b_finished && task_c_finished;
+    const bool wait_queue_valid = task_a_wait_resumed && task_b_wait_resumed &&
+                                  wait_queue_wake_policy_passed &&
+                                  arch_s_wait_queue_waiter_count(&s_mode_wait_queue) == 0U;
+    const bool semaphore_valid = task_a_semaphore_acquired && task_b_semaphore_acquired &&
+                                 arch_s_semaphore_waiter_count(&s_mode_semaphore) == 0U;
     const bool mutex_valid = task_a_mutex_released && task_b_mutex_released &&
                              arch_s_mutex_owner(&s_mode_mutex) == NULL &&
                              arch_s_mutex_waiter_count(&s_mode_mutex) == 0U;
-    const bool progress_valid = task_a_progress != 0U &&
-                                task_b_progress != 0U && task_c_progress != 0U;
-    const bool dispatch_coverage = task_a.dispatch_count != 0U &&
-                                   task_b.dispatch_count != 0U &&
+    const bool progress_valid = task_a_progress != 0U && task_b_progress != 0U &&
+                                task_c_progress != 0U;
+    const bool dispatch_coverage = task_a.dispatch_count != 0U && task_b.dispatch_count != 0U &&
                                    task_c.dispatch_count != 0U;
-    const bool runtime_valid =
-        task_a.runtime_ticks != 0U && task_b.runtime_ticks != 0U &&
-        task_c.runtime_ticks != 0U && task_a.max_run_ticks != 0U &&
-        task_b.max_run_ticks != 0U && task_c.max_run_ticks != 0U;
+    const bool runtime_valid = task_a.runtime_ticks != 0U && task_b.runtime_ticks != 0U &&
+                               task_c.runtime_ticks != 0U && task_a.max_run_ticks != 0U &&
+                               task_b.max_run_ticks != 0U && task_c.max_run_ticks != 0U;
     const bool scheduler_valid = arch_s_timer_ticks() != 0U &&
                                  arch_s_scheduler_context_switch_count() != 0U;
     RtReservation reservation_a = { 0 };
@@ -423,19 +393,16 @@ idle_entry(void* argument)
         arch_s_scheduler_get_reservation(&task_a, &reservation_a) &&
         arch_s_scheduler_get_reservation(&task_b, &reservation_b) &&
         arch_s_scheduler_get_reservation(&task_c, &reservation_c);
-    const bool jobs_valid = reservation_stats_valid &&
-                            reservation_a.completed_jobs == S_MODE_JOB_COUNT &&
-                            reservation_b.completed_jobs == S_MODE_JOB_COUNT &&
-                            reservation_c.completed_jobs == S_MODE_JOB_COUNT &&
-                            reservation_a.deadline_misses == 0U &&
-                            reservation_b.deadline_misses == 0U &&
-                            reservation_c.deadline_misses == 0U &&
-                            reservation_a.budget_exhaustions == 0U &&
-                            reservation_b.budget_exhaustions == 0U &&
-                            reservation_c.budget_exhaustions == 0U;
-    const bool pass = tasks_finished && wait_queue_valid && semaphore_valid &&
-                      mutex_valid && progress_valid && dispatch_coverage &&
-                      runtime_valid && scheduler_valid && jobs_valid;
+    const bool jobs_valid =
+        reservation_stats_valid && reservation_a.completed_jobs == S_MODE_JOB_COUNT &&
+        reservation_b.completed_jobs == S_MODE_JOB_COUNT &&
+        reservation_c.completed_jobs == S_MODE_JOB_COUNT && reservation_a.deadline_misses == 0U &&
+        reservation_b.deadline_misses == 0U && reservation_c.deadline_misses == 0U &&
+        reservation_a.budget_exhaustions == 0U && reservation_b.budget_exhaustions == 0U &&
+        reservation_c.budget_exhaustions == 0U;
+    const bool pass = tasks_finished && wait_queue_valid && semaphore_valid && mutex_valid &&
+                      progress_valid && dispatch_coverage && runtime_valid && scheduler_valid &&
+                      jobs_valid;
 
     s_mode_console_write("\nzclpos S-mode EDF: ");
     s_mode_console_write(pass ? "PASS" : "FAIL");
@@ -462,34 +429,26 @@ idle_entry(void* argument)
     s_mode_console_metric("total-lateness=", arch_s_timer_total_lateness());
     s_mode_console_metric("max-jitter=", arch_s_timer_max_jitter());
     s_mode_console_metric("switches=", arch_s_scheduler_context_switch_count());
-    s_mode_console_metric("timer-switches=",
-                          arch_s_scheduler_preemption_count());
-    s_mode_console_metric("max-decision=",
-                          arch_s_scheduler_max_decision_ticks());
-    s_mode_console_metric("total-decision=",
-                          arch_s_scheduler_total_decision_ticks());
-    s_mode_console_metric("decision-samples=",
-                          arch_s_scheduler_decision_count());
+    s_mode_console_metric("timer-switches=", arch_s_scheduler_preemption_count());
+    s_mode_console_metric("max-decision=", arch_s_scheduler_max_decision_ticks());
+    s_mode_console_metric("total-decision=", arch_s_scheduler_total_decision_ticks());
+    s_mode_console_metric("decision-samples=", arch_s_scheduler_decision_count());
     s_mode_console_write("\n");
 
-    s_mode_console_metric("utilization-permille=",
-                          arch_s_scheduler_edf_utilization_permille());
+    s_mode_console_metric("utilization-permille=", arch_s_scheduler_edf_utilization_permille());
     s_mode_console_metric("release-A=", reservation_a.released_jobs);
     s_mode_console_metric("complete-A=", reservation_a.completed_jobs);
-    s_mode_console_metric("budget-exhaust-A=",
-                          reservation_a.budget_exhaustions);
+    s_mode_console_metric("budget-exhaust-A=", reservation_a.budget_exhaustions);
     s_mode_console_metric("deadline-miss-A=", reservation_a.deadline_misses);
     s_mode_console_write("\n");
     s_mode_console_metric("release-B=", reservation_b.released_jobs);
     s_mode_console_metric("complete-B=", reservation_b.completed_jobs);
-    s_mode_console_metric("budget-exhaust-B=",
-                          reservation_b.budget_exhaustions);
+    s_mode_console_metric("budget-exhaust-B=", reservation_b.budget_exhaustions);
     s_mode_console_metric("deadline-miss-B=", reservation_b.deadline_misses);
     s_mode_console_write("\n");
     s_mode_console_metric("release-C=", reservation_c.released_jobs);
     s_mode_console_metric("complete-C=", reservation_c.completed_jobs);
-    s_mode_console_metric("budget-exhaust-C=",
-                          reservation_c.budget_exhaustions);
+    s_mode_console_metric("budget-exhaust-C=", reservation_c.budget_exhaustions);
     s_mode_console_metric("deadline-miss-C=", reservation_c.deadline_misses);
     s_mode_console_write("\n");
     s_mode_console_metric("dispatch-A=", task_a.dispatch_count);
@@ -522,59 +481,31 @@ s_mode_start_scheduler(void)
     if (!arch_s_scheduler_init())
         s_mode_fail("scheduler init");
     if (!arch_s_wait_queue_init(&s_mode_wait_queue) ||
-        !arch_s_semaphore_init(&s_mode_semaphore, 0U) ||
-        !arch_s_mutex_init(&s_mode_mutex))
+        !arch_s_semaphore_init(&s_mode_semaphore, 0U) || !arch_s_mutex_init(&s_mode_mutex))
         s_mode_fail("synchronization primitive init");
-    if (!arch_s_task_init(&task_a,
-                          task_a_stack,
-                          sizeof(task_a_stack),
-                          task_a_entry,
-                          NULL) ||
-        !arch_s_task_init(&task_b,
-                          task_b_stack,
-                          sizeof(task_b_stack),
-                          task_b_entry,
-                          NULL) ||
-        !arch_s_task_init(&task_c,
-                          task_c_stack,
-                          sizeof(task_c_stack),
-                          task_c_entry,
-                          NULL) ||
-        !arch_s_task_init(&idle_task,
-                          idle_stack,
-                          sizeof(idle_stack),
-                          idle_entry,
-                          NULL))
+    if (!arch_s_task_init(&task_a, task_a_stack, sizeof(task_a_stack), task_a_entry, NULL) ||
+        !arch_s_task_init(&task_b, task_b_stack, sizeof(task_b_stack), task_b_entry, NULL) ||
+        !arch_s_task_init(&task_c, task_c_stack, sizeof(task_c_stack), task_c_entry, NULL) ||
+        !arch_s_task_init(&idle_task, idle_stack, sizeof(idle_stack), idle_entry, NULL))
         s_mode_fail("task frame init");
-    if (!arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_add_task(&task_b) ||
-        !arch_s_scheduler_add_task(&task_c) ||
-        !arch_s_scheduler_set_idle_task(&idle_task))
+    if (!arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_add_task(&task_b) ||
+        !arch_s_scheduler_add_task(&task_c) || !arch_s_scheduler_set_idle_task(&idle_task))
         s_mode_fail("scheduler task registration");
 
-    if (!arch_s_scheduler_enable_edf(S_MODE_EDF_CAPACITY_PERMILLE,
-                                     S_MODE_JOB_PERIOD_TICKS))
+    if (!arch_s_scheduler_enable_edf(S_MODE_EDF_CAPACITY_PERMILLE, S_MODE_JOB_PERIOD_TICKS))
         s_mode_fail("EDF scheduler init");
-    if (!arch_s_task_set_reservation(&task_a,
-                                     S_MODE_JOB_PERIOD_TICKS,
-                                     S_MODE_JOB_BUDGET_TICKS) ||
-        !arch_s_task_set_reservation(&task_b,
-                                     S_MODE_JOB_PERIOD_TICKS,
-                                     S_MODE_JOB_BUDGET_TICKS) ||
-        !arch_s_task_set_reservation(&task_c,
-                                     S_MODE_JOB_PERIOD_TICKS,
-                                     S_MODE_JOB_BUDGET_TICKS))
+    if (!arch_s_task_set_reservation(&task_a, S_MODE_JOB_PERIOD_TICKS, S_MODE_JOB_BUDGET_TICKS) ||
+        !arch_s_task_set_reservation(&task_b, S_MODE_JOB_PERIOD_TICKS, S_MODE_JOB_BUDGET_TICKS) ||
+        !arch_s_task_set_reservation(&task_c, S_MODE_JOB_PERIOD_TICKS, S_MODE_JOB_BUDGET_TICKS))
         s_mode_fail("EDF reservation admission");
     u64 now;
-    if (!arch_s_timer_read_time(&now) ||
-        now > UINT64_MAX - S_MODE_TIMER_INTERVAL_TICKS ||
+    if (!arch_s_timer_read_time(&now) || now > UINT64_MAX - S_MODE_TIMER_INTERVAL_TICKS ||
         !arch_s_timer_init_deadline(now + S_MODE_TIMER_INTERVAL_TICKS))
         s_mode_fail("SBI TIME event-driven init");
     if (!arch_s_scheduler_enable_timer_preemption())
         s_mode_fail("scheduler timer-preemption enable");
 
-    s_mode_console_write(
-        "zclpos: starting S-mode EDF and synchronization test\n");
+    s_mode_console_write("zclpos: starting S-mode EDF and synchronization test\n");
     arch_s_scheduler_start();
 }
 
@@ -613,10 +544,9 @@ s_mode_sv39_high_entry(void)
     if (!memory_get_info(&memory))
         s_mode_fail("post-paging memory info");
     const usize root_physical = boot_vm_space.address_space.root_physical;
-    const usize root_virtual_expected = (usize)VM_LAYOUT_DIRECT_MAP_BASE +
-                                        (root_physical - memory.physical_base);
-    void* root_virtual =
-        memory_phys_to_virt(root_physical, (size_t)SV39_PAGE_4K);
+    const usize root_virtual_expected =
+        (usize)VM_LAYOUT_DIRECT_MAP_BASE + (root_physical - memory.physical_base);
+    void* root_virtual = memory_phys_to_virt(root_physical, (size_t)SV39_PAGE_4K);
     if ((usize)root_virtual != root_virtual_expected ||
         !sv39_validate(&boot_vm_space.address_space))
         s_mode_fail("post-paging page-table direct-map access");
@@ -629,9 +559,8 @@ s_mode_sv39_high_entry(void)
     const usize probe_page = memory_page_alloc();
     if (probe_page == 0U)
         s_mode_fail("post-paging page allocation");
-    volatile u64* probe =
-        (volatile u64*)memory_phys_to_virt(probe_page, sizeof(u64));
-    const u64 probe_value = u64_c(0x5356394143544956);
+    volatile u64* probe       = (volatile u64*)memory_phys_to_virt(probe_page, sizeof(u64));
+    const u64     probe_value = u64_c(0x5356394143544956);
     if (probe == NULL)
         s_mode_fail("post-paging PA-to-VA conversion");
     *probe = probe_value;
@@ -674,8 +603,7 @@ s_mode_sv39_high_entry(void)
         s_mode_fail("post-retirement PA-to-VA conversion");
     }
     *retired_probe = u64_c(0x5245544952454456);
-    if (*retired_probe != u64_c(0x5245544952454456) ||
-        !memory_page_free(retired_probe_page))
+    if (*retired_probe != u64_c(0x5245544952454456) || !memory_page_free(retired_probe_page))
         s_mode_fail("post-retirement direct-map read/write");
 
     s_mode_console_write("zclpos: Sv39 active PASS mode=Sv39 high-half=PASS ");
@@ -706,8 +634,7 @@ s_mode_main(usize hart_id, const void* dtb)
     MemoryInfo memory;
     if (!memory_get_info(&memory))
         s_mode_fail("memory info unavailable");
-    if (!memory.fdt_reserved_memory_present ||
-        memory.fdt_reserved_memory_regions == 0U ||
+    if (!memory.fdt_reserved_memory_present || memory.fdt_reserved_memory_regions == 0U ||
         memory.fdt_reserved_memory_ram_regions == 0U)
         s_mode_fail("OpenSBI firmware reservations missing from FDT");
 
@@ -724,8 +651,7 @@ s_mode_main(usize hart_id, const void* dtb)
     s_mode_console_write(" free-pages=");
     s_mode_console_hex(memory.free_pages);
     s_mode_console_write("\n");
-    for (size_t index = 0; index < memory_get_firmware_reservation_count();
-         ++index) {
+    for (size_t index = 0; index < memory_get_firmware_reservation_count(); ++index) {
         MemoryReservation reservation;
         if (!memory_get_firmware_reservation(index, &reservation))
             s_mode_fail("firmware reservation query");
@@ -751,18 +677,11 @@ s_mode_main(usize hart_id, const void* dtb)
     usize high_stack;
     usize high_stvec;
     usize high_sscratch;
-    if (!s_mode_kernel_alias((usize)(void (*)(void))s_mode_sv39_high_entry,
-                             &high_entry) ||
+    if (!s_mode_kernel_alias((usize)(void (*)(void))s_mode_sv39_high_entry, &high_entry) ||
         !s_mode_kernel_alias((usize)__s_mode_boot_stack_top, &high_stack) ||
-        !s_mode_kernel_alias((usize)(void (*)(void))s_trap_entry,
-                             &high_stvec) ||
-        !s_mode_kernel_alias((usize)(trap_stack + sizeof(trap_stack)),
-                             &high_sscratch) ||
-        !s_mode_transition_preflight(satp_value,
-                                     high_entry,
-                                     high_stack,
-                                     high_stvec,
-                                     high_sscratch))
+        !s_mode_kernel_alias((usize)(void (*)(void))s_trap_entry, &high_stvec) ||
+        !s_mode_kernel_alias((usize)(trap_stack + sizeof(trap_stack)), &high_sscratch) ||
+        !s_mode_transition_preflight(satp_value, high_entry, high_stack, high_stvec, high_sscratch))
         s_mode_fail("Sv39 activation preflight");
 
     s_mode_console_write("zclpos: Sv39 page tables PASS identity-pages=");
@@ -779,12 +698,7 @@ s_mode_main(usize hart_id, const void* dtb)
     s_mode_console_hex(satp_value);
     s_mode_console_write(" preflight=PASS\n");
     s_mode_satp_expected = satp_value;
-    s_mode_console_write(
-        "zclpos: activating Sv39; identity mapping retained\n");
+    s_mode_console_write("zclpos: activating Sv39; identity mapping retained\n");
 
-    s_mode_sv39_activate(satp_value,
-                         high_entry,
-                         high_stack,
-                         high_stvec,
-                         high_sscratch);
+    s_mode_sv39_activate(satp_value, high_entry, high_stack, high_stvec, high_sscratch);
 }

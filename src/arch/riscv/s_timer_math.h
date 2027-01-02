@@ -62,7 +62,7 @@ arch_s_timer_measure_delivery(u64  deadline,
 
     *lateness         = now > deadline ? now - deadline : 0U;
     const u64 elapsed = now >= previous_delivery ? now - previous_delivery : 0U;
-    *jitter = elapsed >= interval ? elapsed - interval : interval - elapsed;
+    *jitter           = elapsed >= interval ? elapsed - interval : interval - elapsed;
     return true;
 }
 

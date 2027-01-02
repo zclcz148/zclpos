@@ -87,8 +87,7 @@ bool arch_s_scheduler_init(void);
 /* Configure one implicit-deadline EDF reservation per ordinary task. */
 bool arch_s_scheduler_enable_edf(u64 capacity_permille, u64 period_max);
 bool arch_s_task_set_reservation(ArchSTask* task, u64 period, u64 budget);
-bool arch_s_scheduler_get_reservation(const ArchSTask* task,
-                                      RtReservation*   reservation_out);
+bool arch_s_scheduler_get_reservation(const ArchSTask* task, RtReservation* reservation_out);
 u64  arch_s_scheduler_edf_utilization_permille(void);
 
 /* Complete the current periodic job without destroying its saved context. */

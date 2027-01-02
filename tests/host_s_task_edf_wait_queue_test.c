@@ -103,11 +103,9 @@ make_timer_frame(usize sp)
 static bool
 block_task_a(void)
 {
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
-        ArchSTrapFrame frame = make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK,
-                                                  u64_c(0x1000),
-                                                  (usize)(stack_a + 512U));
-    frame.x[10]              = (u64)(usize)&wait_queue;
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
+        make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK, u64_c(0x1000), (usize)(stack_a + 512U));
+    frame.x[10] = (u64)(usize)&wait_queue;
     return s_trap_handler(&frame) == &task_b.context.frame;
 }
 
@@ -117,13 +115,8 @@ main(void)
     if (!arch_s_wait_queue_init(&wait_queue) || !arch_s_scheduler_init() ||
         !arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry, NULL) ||
         !arch_s_task_init(&task_b, stack_b, sizeof(stack_b), task_entry, NULL) ||
-        !arch_s_task_init(&task_idle,
-                          stack_idle,
-                          sizeof(stack_idle),
-                          task_entry,
-                          NULL) ||
-        !arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_add_task(&task_b) ||
+        !arch_s_task_init(&task_idle, stack_idle, sizeof(stack_idle), task_entry, NULL) ||
+        !arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_add_task(&task_b) ||
         !arch_s_scheduler_set_idle_task(&task_idle) ||
         !arch_s_scheduler_enable_edf(u64_c(800), u64_c(3000)) ||
         !arch_s_task_set_reservation(&task_a, u64_c(1000), u64_c(200)) ||
@@ -132,82 +125,67 @@ main(void)
 
     timer_armed = true;
     if (!arch_s_scheduler_enable_timer_preemption() ||
-        arch_s_scheduler_first_frame() != &task_a.context.frame ||
-        mock_deadline != u64_c(1200))
+        arch_s_scheduler_first_frame() != &task_a.context.frame || mock_deadline != u64_c(1200))
         return 2;
 
     if (!block_task_a() || task_a.state != ARCH_S_TASK_BLOCKED ||
-        task_b.state != ARCH_S_TASK_RUNNING ||
-        arch_s_wait_queue_waiter_count(&wait_queue) != 1U)
+        task_b.state != ARCH_S_TASK_RUNNING || arch_s_wait_queue_waiter_count(&wait_queue) != 1U)
         return 3;
 
     RtReservation reservation = { 0 };
-    if (!arch_s_scheduler_get_reservation(&task_a, &reservation) ||
-        !reservation.used || !reservation.job_active || reservation.runnable ||
+    if (!arch_s_scheduler_get_reservation(&task_a, &reservation) || !reservation.used ||
+        !reservation.job_active || reservation.runnable ||
         reservation.remaining_budget != u64_c(200))
         return 4;
 
     /* Waking restores EDF eligibility without discarding the saved budget. */
-    if (arch_s_wait_queue_wake_one(&wait_queue) != 1U ||
-        task_a.state != ARCH_S_TASK_READY ||
+    if (arch_s_wait_queue_wake_one(&wait_queue) != 1U || task_a.state != ARCH_S_TASK_READY ||
         arch_s_wait_queue_waiter_count(&wait_queue) != 0U ||
-        !arch_s_scheduler_get_reservation(&task_a, &reservation) ||
-        !reservation.runnable || reservation.remaining_budget != u64_c(200))
+        !arch_s_scheduler_get_reservation(&task_a, &reservation) || !reservation.runnable ||
+        reservation.remaining_budget != u64_c(200))
         return 5;
 
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
-        ArchSTrapFrame frame = make_service_frame(ARCH_S_TASK_SYSCALL_YIELD,
-                                                  u64_c(0x2000),
-                                                  (usize)(stack_b + 512U));
-    if (s_trap_handler(&frame) != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING ||
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
+        make_service_frame(ARCH_S_TASK_SYSCALL_YIELD, u64_c(0x2000), (usize)(stack_b + 512U));
+    if (s_trap_handler(&frame) != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
         task_a.context.frame.sepc != u64_c(0x1004))
         return 6;
 
     /* A second block remains linked until its absolute deadline is missed. */
-    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame second_block_frame = {
-        .x       = { [2]  = (u64)(usize)(stack_a + 512U),
-                     [10] = (u64)(usize)&wait_queue,
-                     [16] = ARCH_S_TASK_SYSCALL_BLOCK,
-                     [17] = ARCH_S_TASK_TRAP_MAGIC },
-        .sepc    = u64_c(0x1004),
-        .sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE,
-        .scause  = u64_c(3)
-    };
+    _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
+        ArchSTrapFrame second_block_frame = { .x       = { [2]  = (u64)(usize)(stack_a + 512U),
+                                                           [10] = (u64)(usize)&wait_queue,
+                                                           [16] = ARCH_S_TASK_SYSCALL_BLOCK,
+                                                           [17] = ARCH_S_TASK_TRAP_MAGIC },
+                                              .sepc    = u64_c(0x1004),
+                                              .sstatus = ARCH_S_STATUS_SPP | ARCH_S_STATUS_SPIE,
+                                              .scause  = u64_c(3) };
     if (s_trap_handler(&second_block_frame) != &task_b.context.frame ||
-        task_a.state != ARCH_S_TASK_BLOCKED ||
-        arch_s_wait_queue_waiter_count(&wait_queue) != 1U)
+        task_a.state != ARCH_S_TASK_BLOCKED || arch_s_wait_queue_waiter_count(&wait_queue) != 1U)
         return 7;
 
     /* Blocking the last runnable job must select idle, never the blocked task. */
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame block_b_frame =
-        make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK,
-                           u64_c(0x2004),
-                           (usize)(stack_b + 512U));
+        make_service_frame(ARCH_S_TASK_SYSCALL_BLOCK, u64_c(0x2004), (usize)(stack_b + 512U));
     block_b_frame.x[10] = (u64)(usize)&wait_queue;
     if (s_trap_handler(&block_b_frame) != &task_idle.context.frame ||
-        task_b.state != ARCH_S_TASK_BLOCKED ||
-        arch_s_wait_queue_waiter_count(&wait_queue) != 2U ||
-        !arch_s_scheduler_get_reservation(&task_b, &reservation) ||
-        reservation.runnable)
+        task_b.state != ARCH_S_TASK_BLOCKED || arch_s_wait_queue_waiter_count(&wait_queue) != 2U ||
+        !arch_s_scheduler_get_reservation(&task_b, &reservation) || reservation.runnable)
         return 8;
 
     /* A's D=P deadline is the next release at 2000; missing it retires A. */
     mock_time = u64_c(2000);
     frame     = make_timer_frame((usize)(stack_idle + 512U));
-    if (s_trap_handler(&frame) != &task_idle.context.frame ||
-        task_a.state != ARCH_S_TASK_DEAD || task_a.context.valid ||
-        arch_s_wait_queue_waiter_count(&wait_queue) != 1U ||
-        !arch_s_scheduler_get_reservation(&task_a, &reservation) ||
-        reservation.used || reservation.deadline_misses != 1U)
+    if (s_trap_handler(&frame) != &task_idle.context.frame || task_a.state != ARCH_S_TASK_DEAD ||
+        task_a.context.valid || arch_s_wait_queue_waiter_count(&wait_queue) != 1U ||
+        !arch_s_scheduler_get_reservation(&task_a, &reservation) || reservation.used ||
+        reservation.deadline_misses != 1U)
         return 9;
 
-    if (arch_s_wait_queue_wake_all(&wait_queue) != 1U ||
-        task_b.state != ARCH_S_TASK_READY ||
+    if (arch_s_wait_queue_wake_all(&wait_queue) != 1U || task_b.state != ARCH_S_TASK_READY ||
         arch_s_wait_queue_waiter_count(&wait_queue) != 0U ||
-        !arch_s_scheduler_get_reservation(&task_b, &reservation) ||
-        !reservation.used || !reservation.runnable ||
-        reservation.remaining_budget != u64_c(400))
+        !arch_s_scheduler_get_reservation(&task_b, &reservation) || !reservation.used ||
+        !reservation.runnable || reservation.remaining_budget != u64_c(400))
         return 10;
 
     puts(

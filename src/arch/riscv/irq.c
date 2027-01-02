@@ -24,10 +24,7 @@ arch_irq_save(void)
 #if defined(__riscv)
     usize       previous;
     const usize mask = ARCH_GLOBAL_IE;
-    __asm__ volatile("csrrc %0, " ARCH_STATUS_CSR ", %1"
-                     : "=r"(previous)
-                     : "r"(mask)
-                     : "memory");
+    __asm__ volatile("csrrc %0, " ARCH_STATUS_CSR ", %1" : "=r"(previous) : "r"(mask) : "memory");
     return previous & mask;
 #else
     return 0;

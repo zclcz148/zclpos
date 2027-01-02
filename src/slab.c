@@ -193,17 +193,15 @@ slab_release_if_owned(void* pointer, bool* valid)
     const usize page_base = address & SLAB_PAGE_MASK;
     usize       irq_state;
     irq_state = arch_irq_save();
-    for (size_t class_index = 0; class_index < SLAB_CLASS_COUNT;
-         ++class_index) {
+    for (size_t class_index = 0; class_index < SLAB_CLASS_COUNT; ++class_index) {
         SlabPage* page = class_pages[class_index];
         while (page != NULL) {
             if ((usize)page == page_base) {
                 const size_t object_size = class_sizes[class_index];
                 const usize  begin       = slab_object_begin(page);
-                const usize  end = begin + (usize)page->capacity * object_size;
-                if (page->magic != SLAB_MAGIC ||
-                    page->class_index != class_index || address < begin ||
-                    address >= end || ((address - begin) % object_size) != 0U) {
+                const usize  end         = begin + (usize)page->capacity * object_size;
+                if (page->magic != SLAB_MAGIC || page->class_index != class_index ||
+                    address < begin || address >= end || ((address - begin) % object_size) != 0U) {
                     arch_irq_restore(irq_state);
                     return true;
                 }
@@ -239,18 +237,14 @@ slab_validate(void)
     size_t pages     = 0U;
     size_t allocated = 0U;
     size_t capacity  = 0U;
-    for (size_t class_index = 0; class_index < SLAB_CLASS_COUNT;
-         ++class_index) {
+    for (size_t class_index = 0; class_index < SLAB_CLASS_COUNT; ++class_index) {
         size_t class_page_count = 0U;
-        for (SlabPage* page = class_pages[class_index]; page != NULL;
-             page           = page->next) {
-            if (++class_page_count > slab_info.pages ||
-                page->magic != SLAB_MAGIC || page->class_index != class_index ||
-                memory_phys_to_virt(page->physical_address,
-                                    (size_t)PAGE_SIZE) != page ||
-                page->capacity != slab_capacity(class_index) ||
-                page->allocated == 0U || page->allocated > page->capacity ||
-                ((usize)page & ((usize)PAGE_SIZE - 1U)) != 0U)
+        for (SlabPage* page = class_pages[class_index]; page != NULL; page = page->next) {
+            if (++class_page_count > slab_info.pages || page->magic != SLAB_MAGIC ||
+                page->class_index != class_index ||
+                memory_phys_to_virt(page->physical_address, (size_t)PAGE_SIZE) != page ||
+                page->capacity != slab_capacity(class_index) || page->allocated == 0U ||
+                page->allocated > page->capacity || ((usize)page & ((usize)PAGE_SIZE - 1U)) != 0U)
                 return false;
 
             size_t bitmap_allocated = 0U;
@@ -267,13 +261,11 @@ slab_validate(void)
                     return false;
                 const usize address = (usize)node;
                 const usize begin   = slab_object_begin(page);
-                const usize end =
-                    begin + (usize)page->capacity * class_sizes[class_index];
+                const usize end     = begin + (usize)page->capacity * class_sizes[class_index];
                 if (address < begin || address >= end ||
                     ((address - begin) % class_sizes[class_index]) != 0U)
                     return false;
-                const size_t index =
-                    (size_t)((address - begin) / class_sizes[class_index]);
+                const size_t index = (size_t)((address - begin) / class_sizes[class_index]);
                 if (bitmap_test(page, index))
                     return false;
                 node = *(void**)node;
@@ -289,8 +281,7 @@ slab_validate(void)
         }
     }
     return pages == slab_info.pages && pages == slab_info.slabs &&
-           allocated == slab_info.allocated_objects &&
-           capacity == slab_info.capacity_objects;
+           allocated == slab_info.allocated_objects && capacity == slab_info.capacity_objects;
 }
 
 bool
@@ -315,8 +306,7 @@ slab_selftest(void)
         return false;
     for (size_t i = 0; i < SLAB_CLASS_COUNT; ++i) {
         objects[i] = slab_alloc(class_sizes[i]);
-        if (objects[i] == NULL ||
-            ((usize)objects[i] & (SLAB_ALIGNMENT - 1U)) != 0U)
+        if (objects[i] == NULL || ((usize)objects[i] & (SLAB_ALIGNMENT - 1U)) != 0U)
             goto fail;
         for (size_t j = 0; j < class_sizes[i]; ++j)
             ((u8*)objects[i])[j] = (u8)(i + j);

@@ -106,13 +106,8 @@ main(void)
     if (!arch_s_scheduler_init() ||
         !arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry, NULL) ||
         !arch_s_task_init(&task_b, stack_b, sizeof(stack_b), task_entry, NULL) ||
-        !arch_s_task_init(&idle_task,
-                          stack_idle,
-                          sizeof(stack_idle),
-                          task_entry,
-                          NULL) ||
-        !arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_add_task(&task_b) ||
+        !arch_s_task_init(&idle_task, stack_idle, sizeof(stack_idle), task_entry, NULL) ||
+        !arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_add_task(&task_b) ||
         !arch_s_scheduler_set_idle_task(&idle_task) ||
         !arch_s_scheduler_enable_edf(u64_c(800), u64_c(2000)) ||
         !arch_s_task_set_reservation(&task_a, u64_c(1000), u64_c(200)) ||
@@ -120,43 +115,40 @@ main(void)
         return 1;
     RtReservation reservation_snapshot = { 0 };
     if (!arch_s_scheduler_get_reservation(&task_a, &reservation_snapshot) ||
-        !reservation_snapshot.used ||
-        arch_s_scheduler_edf_utilization_permille() != u64_c(300))
+        !reservation_snapshot.used || arch_s_scheduler_edf_utilization_permille() != u64_c(300))
         return 9;
 
     timer_armed = true;
     if (!arch_s_scheduler_enable_timer_preemption())
         return 2;
     ArchSTrapFrame* initial = arch_s_scheduler_first_frame();
-    if (initial != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING || mock_deadline != u64_c(1200))
+    if (initial != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
+        mock_deadline != u64_c(1200))
         return 3;
 
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT)
         ArchSTrapFrame frame = complete_frame((usize)(stack_a + 512U));
-    if (s_trap_handler(&frame) != &task_b.context.frame ||
-        task_a.state != ARCH_S_TASK_WAITING || !task_a.context.valid)
+    if (s_trap_handler(&frame) != &task_b.context.frame || task_a.state != ARCH_S_TASK_WAITING ||
+        !task_a.context.valid)
         return 4;
 
     frame = complete_frame((usize)(stack_b + 512U));
-    if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        task_b.state != ARCH_S_TASK_WAITING || mock_deadline != u64_c(2000))
+    if (s_trap_handler(&frame) != &idle_task.context.frame || task_b.state != ARCH_S_TASK_WAITING ||
+        mock_deadline != u64_c(2000))
         return 5;
 
     frame = timer_frame((usize)(stack_idle + 512U));
-    if (s_trap_handler(&frame) != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING || mock_time != u64_c(2000) ||
-        mock_deadline != u64_c(2200))
+    if (s_trap_handler(&frame) != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
+        mock_time != u64_c(2000) || mock_deadline != u64_c(2200))
         return 6;
 
     frame = timer_frame((usize)(stack_a + 512U));
-    if (s_trap_handler(&frame) != &idle_task.context.frame ||
-        task_a.state != ARCH_S_TASK_WAITING || mock_deadline != u64_c(3000))
+    if (s_trap_handler(&frame) != &idle_task.context.frame || task_a.state != ARCH_S_TASK_WAITING ||
+        mock_deadline != u64_c(3000))
         return 7;
 
     frame = timer_frame((usize)(stack_idle + 512U));
-    if (s_trap_handler(&frame) != &task_b.context.frame ||
-        task_a.state != ARCH_S_TASK_DEAD ||
+    if (s_trap_handler(&frame) != &task_b.context.frame || task_a.state != ARCH_S_TASK_DEAD ||
         task_b.state != ARCH_S_TASK_RUNNING ||
         !arch_s_scheduler_get_reservation(&task_a, &reservation_snapshot) ||
         reservation_snapshot.deadline_misses != 1U || reservation_snapshot.used)

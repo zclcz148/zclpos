@@ -23,21 +23,16 @@ charge(u64 budget, u64 period)
 }
 
 void
-rt_scheduler_init(RtScheduler* scheduler,
-                  size_t       task_count,
-                  u64          capacity_permille,
-                  u64          period_max)
+rt_scheduler_init(RtScheduler* scheduler, size_t task_count, u64 capacity_permille, u64 period_max)
 {
     if (scheduler == NULL)
         return;
     unsigned char* bytes = (unsigned char*)scheduler;
     for (size_t i = 0; i < sizeof(*scheduler); ++i)
         bytes[i] = 0;
-    if (task_count == 0 || task_count > RT_SCHEDULER_MAX_TASKS ||
-        capacity_permille == 0 ||
-        capacity_permille > RT_SCHEDULER_MAX_UTILIZATION_PERMILLE ||
-        period_max == 0 || period_max >= (u64_c(1) << 63) ||
-        period_max > UINT64_MAX / u64_c(1001))
+    if (task_count == 0 || task_count > RT_SCHEDULER_MAX_TASKS || capacity_permille == 0 ||
+        capacity_permille > RT_SCHEDULER_MAX_UTILIZATION_PERMILLE || period_max == 0 ||
+        period_max >= (u64_c(1) << 63) || period_max > UINT64_MAX / u64_c(1001))
         return;
     scheduler->task_count        = task_count;
     scheduler->capacity_permille = capacity_permille;
@@ -48,8 +43,7 @@ rt_scheduler_init(RtScheduler* scheduler,
 u64
 rt_scheduler_charge_permille(u64 budget, u64 period)
 {
-    if (period == 0 || budget == 0 || budget > period ||
-        period > UINT64_MAX / u64_c(1001))
+    if (period == 0 || budget == 0 || budget > period || period > UINT64_MAX / u64_c(1001))
         return 0;
     return charge(budget, period);
 }
@@ -75,9 +69,8 @@ rt_scheduler_reserve(RtScheduler* scheduler,
                      u64          budget,
                      u64          relative_deadline)
 {
-    if (scheduler == NULL || !scheduler->initialized ||
-        task_id >= scheduler->task_count || period == 0 || budget == 0 ||
-        relative_deadline == 0 || budget > relative_deadline ||
+    if (scheduler == NULL || !scheduler->initialized || task_id >= scheduler->task_count ||
+        period == 0 || budget == 0 || relative_deadline == 0 || budget > relative_deadline ||
         relative_deadline != period || period > scheduler->period_max)
         return RT_SCHEDULER_EINVAL;
     /* Preserve the legacy duplicate-reservation result even after start. */
@@ -88,8 +81,7 @@ rt_scheduler_reserve(RtScheduler* scheduler,
 
     const u64 used   = rt_scheduler_utilization(scheduler);
     const u64 needed = charge(budget, period);
-    if (needed > scheduler->capacity_permille ||
-        used > scheduler->capacity_permille - needed)
+    if (needed > scheduler->capacity_permille || used > scheduler->capacity_permille - needed)
         return RT_SCHEDULER_EBUSY;
 
     scheduler->tasks[task_id] = (RtReservation){
@@ -144,8 +136,7 @@ rt_scheduler_account(RtScheduler* scheduler, size_t current_task, u64 now)
         return;
 
     RtReservation* reservation = &scheduler->tasks[current_task];
-    if (!reservation->used || !reservation->job_active ||
-        reservation->remaining_budget == 0)
+    if (!reservation->used || !reservation->job_active || reservation->remaining_budget == 0)
         return;
     if (elapsed >= reservation->remaining_budget) {
         reservation->remaining_budget = 0;
@@ -210,23 +201,19 @@ rt_scheduler_refresh(RtScheduler* scheduler, u64 now)
             continue;
         }
 
-        const u64 latest_release =
-            reservation->next_release + (periods - 1) * reservation->period;
-        reservation->next_release += periods * reservation->period;
-        reservation->absolute_deadline =
-            latest_release + reservation->relative_deadline;
-        reservation->remaining_budget  = reservation->budget;
-        reservation->job_active        = true;
-        reservation->runnable          = true;
-        reservation->released_jobs    += periods;
+        const u64 latest_release = reservation->next_release + (periods - 1) * reservation->period;
+        reservation->next_release      += periods * reservation->period;
+        reservation->absolute_deadline  = latest_release + reservation->relative_deadline;
+        reservation->remaining_budget   = reservation->budget;
+        reservation->job_active         = true;
+        reservation->runnable           = true;
+        reservation->released_jobs     += periods;
     }
     return missed;
 }
 
 size_t
-rt_scheduler_pick(const RtScheduler* scheduler,
-                  size_t             current_task,
-                  bool               voluntary_yield)
+rt_scheduler_pick(const RtScheduler* scheduler, size_t current_task, bool voluntary_yield)
 {
     if (scheduler == NULL || !scheduler->initialized || !scheduler->active)
         return scheduler == NULL ? 0 : scheduler->task_count;
@@ -235,9 +222,8 @@ rt_scheduler_pick(const RtScheduler* scheduler,
 
     for (size_t i = 0; i < scheduler->task_count; ++i) {
         const RtReservation* reservation = &scheduler->tasks[i];
-        if (!reservation->used || !reservation->job_active ||
-            !reservation->runnable || reservation->remaining_budget == 0 ||
-            (voluntary_yield && i == current_task))
+        if (!reservation->used || !reservation->job_active || !reservation->runnable ||
+            reservation->remaining_budget == 0 || (voluntary_yield && i == current_task))
             continue;
         /* Equal deadlines retain task-ID order, making ties deterministic. */
         if (best == scheduler->task_count ||
@@ -258,10 +244,7 @@ rt_scheduler_pick(const RtScheduler* scheduler,
 }
 
 u64
-rt_scheduler_next_event(const RtScheduler* scheduler,
-                        u64                now,
-                        size_t             next_task,
-                        u64                minimum_quantum)
+rt_scheduler_next_event(const RtScheduler* scheduler, u64 now, size_t next_task, u64 minimum_quantum)
 {
     if (scheduler == NULL || !scheduler->initialized || !scheduler->active)
         return now + (minimum_quantum == 0 ? 1 : minimum_quantum);
@@ -279,8 +262,7 @@ rt_scheduler_next_event(const RtScheduler* scheduler,
     for (size_t i = 0; i < scheduler->task_count; ++i) {
         const RtReservation* reservation = &scheduler->tasks[i];
         if (reservation->used && time_before(now, reservation->next_release) &&
-            (!have_event ||
-             time_before(reservation->next_release, next_event))) {
+            (!have_event || time_before(reservation->next_release, next_event))) {
             next_event = reservation->next_release;
             have_event = true;
         }

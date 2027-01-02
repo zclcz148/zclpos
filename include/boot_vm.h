@@ -62,9 +62,8 @@ typedef struct {
  * The direct-map base represents memory.physical_base, not physical address 0:
  * VA = VM_LAYOUT_DIRECT_MAP_BASE + (PA - physical_base).
  */
-bool boot_vm_build(BootVmSpace*              space,
-                   const BootVmKernelLayout* kernel,
-                   const BootVmPlatform*     platform);
+bool
+boot_vm_build(BootVmSpace* space, const BootVmKernelLayout* kernel, const BootVmPlatform* platform);
 bool boot_vm_destroy(BootVmSpace* space);
 
 /* Retire the low identity aliases. The S-mode runtime must call this only
@@ -73,8 +72,7 @@ bool boot_vm_destroy(BootVmSpace* space);
  * SFENCE.VMA before using the retired address range. Empty tables are
  * reclaimed.
  */
-bool boot_vm_retire_identity(BootVmSpace*              space,
-                             const BootVmKernelLayout* kernel);
+bool boot_vm_retire_identity(BootVmSpace* space, const BootVmKernelLayout* kernel);
 
 /* Validate the post-retirement topology: no low image aliases remain, while
  * high-half kernel and RAM direct-map aliases remain intact.

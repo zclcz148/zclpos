@@ -78,26 +78,16 @@ int
 main(void)
 {
     if (!arch_s_scheduler_init() ||
-        !arch_s_task_init(&task,
-                          task_stack,
-                          sizeof(task_stack),
-                          task_entry,
-                          NULL) ||
-        !arch_s_task_init(&idle_task,
-                          idle_stack,
-                          sizeof(idle_stack),
-                          task_entry,
-                          NULL) ||
-        !arch_s_scheduler_add_task(&task) ||
-        !arch_s_scheduler_set_idle_task(&idle_task) ||
+        !arch_s_task_init(&task, task_stack, sizeof(task_stack), task_entry, NULL) ||
+        !arch_s_task_init(&idle_task, idle_stack, sizeof(idle_stack), task_entry, NULL) ||
+        !arch_s_scheduler_add_task(&task) || !arch_s_scheduler_set_idle_task(&idle_task) ||
         !arch_s_scheduler_enable_edf(u64_c(1000), u64_c(1000)) ||
         !arch_s_task_set_reservation(&task, u64_c(1000), u64_c(1000)))
         return 1;
     timer_armed = true;
     if (!arch_s_scheduler_enable_timer_preemption() ||
-        arch_s_scheduler_first_frame() != &task.context.frame ||
-        mock_deadline != u64_c(2000) || !arch_s_mutex_init(&mutex) ||
-        !arch_s_mutex_try_lock(&mutex) || task.mutexes_held != 1U)
+        arch_s_scheduler_first_frame() != &task.context.frame || mock_deadline != u64_c(2000) ||
+        !arch_s_mutex_init(&mutex) || !arch_s_mutex_try_lock(&mutex) || task.mutexes_held != 1U)
         return 2;
 
     _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame = { 0 };
@@ -107,14 +97,12 @@ main(void)
     frame.x[2]    = (u64)(usize)(task_stack + 512U);
     /* A deadline miss while owning a mutex must fail-stop before teardown. */
     if (s_trap_handler(&frame) != NULL || task.state != ARCH_S_TASK_RUNNING ||
-        !task.context.valid || arch_s_mutex_owner(&mutex) != &task ||
-        task.mutexes_held != 1U)
+        !task.context.valid || arch_s_mutex_owner(&mutex) != &task || task.mutexes_held != 1U)
         return 3;
 
     RtReservation reservation = { 0 };
     if (!arch_s_scheduler_get_reservation(&task, &reservation) ||
-        reservation.deadline_misses != 1U ||
-        reservation.budget_exhaustions != 1U)
+        reservation.deadline_misses != 1U || reservation.budget_exhaustions != 1U)
         return 4;
 
     puts(

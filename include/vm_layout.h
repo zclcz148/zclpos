@@ -21,14 +21,11 @@
 #define VM_LAYOUT_MMIO_BASE        u64_c(0xffffffE000000000)
 #define VM_LAYOUT_MMIO_LIMIT       u64_c(0xffffffE040000000)
 
-#define VM_LAYOUT_KERNEL_WINDOW_SIZE \
-    (VM_LAYOUT_KERNEL_LIMIT - VM_LAYOUT_KERNEL_BASE)
-#define VM_LAYOUT_DIRECT_MAP_SIZE \
-    (VM_LAYOUT_DIRECT_MAP_LIMIT - VM_LAYOUT_DIRECT_MAP_BASE)
-#define VM_LAYOUT_MMIO_WINDOW_SIZE (VM_LAYOUT_MMIO_LIMIT - VM_LAYOUT_MMIO_BASE)
+#define VM_LAYOUT_KERNEL_WINDOW_SIZE (VM_LAYOUT_KERNEL_LIMIT - VM_LAYOUT_KERNEL_BASE)
+#define VM_LAYOUT_DIRECT_MAP_SIZE    (VM_LAYOUT_DIRECT_MAP_LIMIT - VM_LAYOUT_DIRECT_MAP_BASE)
+#define VM_LAYOUT_MMIO_WINDOW_SIZE   (VM_LAYOUT_MMIO_LIMIT - VM_LAYOUT_MMIO_BASE)
 
-#define VM_LAYOUT_IS_PAGE_ALIGNED(value) \
-    ((((u64)(value)) & VM_LAYOUT_PAGE_MASK) == u64_c(0))
+#define VM_LAYOUT_IS_PAGE_ALIGNED(value) ((((u64)(value)) & VM_LAYOUT_PAGE_MASK) == u64_c(0))
 
 static inline bool
 vm_layout_is_canonical(u64 address)
@@ -41,8 +38,7 @@ vm_layout_is_canonical(u64 address)
 static inline bool
 vm_layout_range_is_valid(u64 begin, u64 end)
 {
-    return begin < end && vm_layout_is_canonical(begin) &&
-           vm_layout_is_canonical(end - u64_c(1));
+    return begin < end && vm_layout_is_canonical(begin) && vm_layout_is_canonical(end - u64_c(1));
 }
 
 /* Validate the fixed reservations without depending on linker/runtime state. */
@@ -50,10 +46,8 @@ static inline bool
 vm_layout_validate(void)
 {
     if (!vm_layout_range_is_valid(VM_LAYOUT_USER_MIN, VM_LAYOUT_USER_MAX) ||
-        !vm_layout_range_is_valid(VM_LAYOUT_KERNEL_BASE,
-                                  VM_LAYOUT_KERNEL_LIMIT) ||
-        !vm_layout_range_is_valid(VM_LAYOUT_DIRECT_MAP_BASE,
-                                  VM_LAYOUT_DIRECT_MAP_LIMIT) ||
+        !vm_layout_range_is_valid(VM_LAYOUT_KERNEL_BASE, VM_LAYOUT_KERNEL_LIMIT) ||
+        !vm_layout_range_is_valid(VM_LAYOUT_DIRECT_MAP_BASE, VM_LAYOUT_DIRECT_MAP_LIMIT) ||
         !vm_layout_range_is_valid(VM_LAYOUT_MMIO_BASE, VM_LAYOUT_MMIO_LIMIT)) {
         return false;
     }

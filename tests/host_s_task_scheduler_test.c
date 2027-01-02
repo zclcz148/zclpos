@@ -113,28 +113,14 @@ main(void)
 {
     if (!arch_s_scheduler_init())
         return 1;
-    if (!arch_s_task_init(&task_a,
-                          stack_a,
-                          sizeof(stack_a),
-                          task_entry_a,
-                          (void*)(usize)0xaU))
+    if (!arch_s_task_init(&task_a, stack_a, sizeof(stack_a), task_entry_a, (void*)(usize)0xaU))
         return 2;
-    if (!arch_s_task_init(&task_b,
-                          stack_b,
-                          sizeof(stack_b),
-                          task_entry_b,
-                          (void*)(usize)0xbU))
+    if (!arch_s_task_init(&task_b, stack_b, sizeof(stack_b), task_entry_b, (void*)(usize)0xbU))
         return 3;
-    if (!arch_s_task_init(&task_idle,
-                          stack_idle,
-                          sizeof(stack_idle),
-                          task_entry_idle,
-                          NULL))
+    if (!arch_s_task_init(&task_idle, stack_idle, sizeof(stack_idle), task_entry_idle, NULL))
         return 4;
-    if (!arch_s_scheduler_add_task(&task_a) ||
-        !arch_s_scheduler_add_task(&task_b) ||
-        !arch_s_scheduler_set_idle_task(&task_idle) ||
-        arch_s_scheduler_add_task(&task_a) ||
+    if (!arch_s_scheduler_add_task(&task_a) || !arch_s_scheduler_add_task(&task_b) ||
+        !arch_s_scheduler_set_idle_task(&task_idle) || arch_s_scheduler_add_task(&task_a) ||
         arch_s_scheduler_set_idle_task(&task_a))
         return 5;
 
@@ -150,39 +136,32 @@ main(void)
 
     ArchSTrapFrame* first = arch_s_scheduler_first_frame();
     if (first != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
-        task_b.state != ARCH_S_TASK_READY ||
-        task_idle.state != ARCH_S_TASK_IDLE_READY)
+        task_b.state != ARCH_S_TASK_READY || task_idle.state != ARCH_S_TASK_IDLE_READY)
         return 6;
     if (arch_s_scheduler_first_frame() != NULL)
         return 7;
 
     /* Unsupported delegated interrupt sources remain fail-stop. */
-    _Alignas(16) ArchSTrapFrame trap =
-        make_timer_interrupt(0x2f00U, (usize)(stack_a + 512U));
-    trap.scause = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(9);
+    _Alignas(16) ArchSTrapFrame trap = make_timer_interrupt(0x2f00U, (usize)(stack_a + 512U));
+    trap.scause                      = ARCH_S_TRAP_INTERRUPT_BIT | u64_c(9);
     if (s_trap_handler(&trap) != NULL || task_a.state != ARCH_S_TASK_RUNNING)
         return 20;
 
     /* Timer interrupts save the exact interrupted PC and preempt A/B. */
-    trap = make_timer_interrupt(0x3000U, (usize)(stack_a + 512U));
+    trap                     = make_timer_interrupt(0x3000U, (usize)(stack_a + 512U));
     ArchSTrapFrame* selected = s_trap_handler(&trap);
-    if (selected != &task_b.context.frame ||
-        task_a.state != ARCH_S_TASK_READY ||
-        task_b.state != ARCH_S_TASK_RUNNING ||
-        task_a.context.frame.sepc != u64_c(0x3000) || mock_timer_ticks != 1U ||
-        arch_s_scheduler_preemption_count() != 1U)
+    if (selected != &task_b.context.frame || task_a.state != ARCH_S_TASK_READY ||
+        task_b.state != ARCH_S_TASK_RUNNING || task_a.context.frame.sepc != u64_c(0x3000) ||
+        mock_timer_ticks != 1U || arch_s_scheduler_preemption_count() != 1U)
         return 17;
 
     trap     = make_timer_interrupt(0x4000U, (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
-    if (selected != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING ||
-        task_b.state != ARCH_S_TASK_READY ||
-        task_b.context.frame.sepc != u64_c(0x4000) || mock_timer_ticks != 2U ||
-        arch_s_scheduler_preemption_count() != 2U ||
-        arch_s_scheduler_context_switch_count() != 2U ||
-        task_a.dispatch_count < 2U || task_b.dispatch_count < 1U ||
-        task_a.runtime_ticks == 0U || task_b.runtime_ticks == 0U)
+    if (selected != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
+        task_b.state != ARCH_S_TASK_READY || task_b.context.frame.sepc != u64_c(0x4000) ||
+        mock_timer_ticks != 2U || arch_s_scheduler_preemption_count() != 2U ||
+        arch_s_scheduler_context_switch_count() != 2U || task_a.dispatch_count < 2U ||
+        task_b.dispatch_count < 1U || task_a.runtime_ticks == 0U || task_b.runtime_ticks == 0U)
         return 18;
 
     trap = make_breakpoint(u64_c(99), 0x1000U, (usize)(stack_a + 512U));
@@ -196,58 +175,40 @@ main(void)
     if (s_trap_handler(&trap) != NULL || task_a.state != ARCH_S_TASK_RUNNING)
         return 15;
 
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
-                           0x1000U,
-                           (usize)(stack_a + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD, 0x1000U, (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
-    if (selected != &task_b.context.frame ||
-        task_a.state != ARCH_S_TASK_READY ||
-        task_b.state != ARCH_S_TASK_RUNNING ||
-        task_a.context.frame.sepc != u64_c(0x1004))
+    if (selected != &task_b.context.frame || task_a.state != ARCH_S_TASK_READY ||
+        task_b.state != ARCH_S_TASK_RUNNING || task_a.context.frame.sepc != u64_c(0x1004))
         return 9;
 
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
-                           0x2000U,
-                           (usize)(stack_b + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD, 0x2000U, (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
-    if (selected != &task_a.context.frame ||
-        task_a.state != ARCH_S_TASK_RUNNING ||
-        task_b.state != ARCH_S_TASK_READY ||
-        task_b.context.frame.sepc != u64_c(0x2004))
+    if (selected != &task_a.context.frame || task_a.state != ARCH_S_TASK_RUNNING ||
+        task_b.state != ARCH_S_TASK_READY || task_b.context.frame.sepc != u64_c(0x2004))
         return 10;
 
     /* A yields, B exits, then A exits: no runnable frame remains. */
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
-                           0x1004U,
-                           (usize)(stack_a + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD, 0x1004U, (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_b.context.frame)
         return 11;
 
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT,
-                           0x2004U,
-                           (usize)(stack_b + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT, 0x2004U, (usize)(stack_b + 512U));
     selected = s_trap_handler(&trap);
     if (selected != &task_a.context.frame || task_b.state != ARCH_S_TASK_DEAD ||
         arch_s_trap_task_context_frame(&task_b.context) != NULL)
         return 12;
 
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT,
-                           0x1008U,
-                           (usize)(stack_a + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_EXIT, 0x1008U, (usize)(stack_a + 512U));
     selected = s_trap_handler(&trap);
-    if (selected != &task_idle.context.frame ||
-        task_a.state != ARCH_S_TASK_DEAD ||
+    if (selected != &task_idle.context.frame || task_a.state != ARCH_S_TASK_DEAD ||
         task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
         arch_s_trap_task_context_frame(&task_a.context) != NULL)
         return 13;
 
-    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD,
-                           0x3000U,
-                           (usize)(stack_idle + 512U));
+    trap     = make_breakpoint(ARCH_S_TASK_SYSCALL_YIELD, 0x3000U, (usize)(stack_idle + 512U));
     selected = s_trap_handler(&trap);
-    if (selected != &task_idle.context.frame ||
-        task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
+    if (selected != &task_idle.context.frame || task_idle.state != ARCH_S_TASK_IDLE_RUNNING ||
         task_idle.context.frame.sepc != u64_c(0x3004))
         return 14;
 
@@ -257,8 +218,7 @@ main(void)
 
     if (arch_s_scheduler_context_switch_count() < 6U ||
         arch_s_scheduler_max_decision_ticks() == 0U ||
-        arch_s_scheduler_total_decision_ticks() == 0U ||
-        arch_s_scheduler_decision_count() == 0U)
+        arch_s_scheduler_total_decision_ticks() == 0U || arch_s_scheduler_decision_count() == 0U)
         return 22;
 
     puts(

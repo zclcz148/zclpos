@@ -41,9 +41,8 @@ static const BootVmMmioRegion qemu_virt_mmio_regions[] = {
 };
 
 static const BootVmPlatform qemu_virt_boot_vm = {
-    .mmio_regions = qemu_virt_mmio_regions,
-    .mmio_region_count =
-        sizeof(qemu_virt_mmio_regions) / sizeof(qemu_virt_mmio_regions[0]),
+    .mmio_regions      = qemu_virt_mmio_regions,
+    .mmio_region_count = sizeof(qemu_virt_mmio_regions) / sizeof(qemu_virt_mmio_regions[0]),
 };
 
 void

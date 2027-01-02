@@ -9,22 +9,19 @@
 static bool
 semaphore_pointer_valid(const ArchSSemaphore* semaphore)
 {
-    return semaphore != NULL &&
-           (((usize)semaphore & (_Alignof(ArchSSemaphore) - 1U)) == 0U);
+    return semaphore != NULL && (((usize)semaphore & (_Alignof(ArchSSemaphore) - 1U)) == 0U);
 }
 
 static bool
 semaphore_valid(const ArchSSemaphore* semaphore)
 {
-    return semaphore_pointer_valid(semaphore) &&
-           semaphore->magic == ARCH_S_SEMAPHORE_MAGIC;
+    return semaphore_pointer_valid(semaphore) && semaphore->magic == ARCH_S_SEMAPHORE_MAGIC;
 }
 
 static bool
 mutex_pointer_valid(const ArchSMutex* mutex)
 {
-    return mutex != NULL &&
-           (((usize)mutex & (_Alignof(ArchSMutex) - 1U)) == 0U);
+    return mutex != NULL && (((usize)mutex & (_Alignof(ArchSMutex) - 1U)) == 0U);
 }
 
 static bool
@@ -38,8 +35,8 @@ arch_s_semaphore_init(ArchSSemaphore* semaphore, size_t initial_count)
 {
     if (!semaphore_pointer_valid(semaphore))
         return false;
-    const ArchIrqState irq_state = arch_irq_save();
-    const bool queue_ready       = arch_s_wait_queue_init(&semaphore->waiters);
+    const ArchIrqState irq_state   = arch_irq_save();
+    const bool         queue_ready = arch_s_wait_queue_init(&semaphore->waiters);
     if (queue_ready) {
         semaphore->count = initial_count;
         semaphore->magic = ARCH_S_SEMAPHORE_MAGIC;
@@ -54,7 +51,7 @@ arch_s_semaphore_try_wait(ArchSSemaphore* semaphore)
     if (!semaphore_pointer_valid(semaphore))
         return false;
     const ArchIrqState irq_state = arch_irq_save();
-    const bool acquired = semaphore_valid(semaphore) && semaphore->count != 0U;
+    const bool         acquired  = semaphore_valid(semaphore) && semaphore->count != 0U;
     if (acquired)
         --semaphore->count;
     arch_irq_restore(irq_state);
@@ -68,8 +65,7 @@ arch_s_semaphore_wait(ArchSSemaphore* semaphore)
         return false;
     for (;;) {
         const ArchIrqState irq_state = arch_irq_save();
-        if (!semaphore_valid(semaphore) ||
-            arch_s_scheduler_current_task() == NULL) {
+        if (!semaphore_valid(semaphore) || arch_s_scheduler_current_task() == NULL) {
             arch_irq_restore(irq_state);
             return false;
         }
@@ -108,9 +104,7 @@ arch_s_semaphore_waiter_count(const ArchSSemaphore* semaphore)
         return 0U;
     const ArchIrqState irq_state = arch_irq_save();
     const size_t       count =
-        semaphore_valid(semaphore) ?
-                  arch_s_wait_queue_waiter_count(&semaphore->waiters) :
-                  0U;
+        semaphore_valid(semaphore) ? arch_s_wait_queue_waiter_count(&semaphore->waiters) : 0U;
     arch_irq_restore(irq_state);
     return count;
 }
@@ -137,8 +131,7 @@ arch_s_mutex_try_lock(ArchSMutex* mutex)
         return false;
     const ArchIrqState irq_state = arch_irq_save();
     ArchSTask* const   current   = arch_s_scheduler_current_task();
-    const bool         acquired  = mutex_valid(mutex) && current != NULL &&
-                          mutex->owner == NULL &&
+    const bool         acquired  = mutex_valid(mutex) && current != NULL && mutex->owner == NULL &&
                           current->mutexes_held != SIZE_MAX;
     if (acquired) {
         mutex->owner = current;
@@ -212,9 +205,7 @@ arch_s_mutex_waiter_count(const ArchSMutex* mutex)
     if (!mutex_pointer_valid(mutex))
         return 0U;
     const ArchIrqState irq_state = arch_irq_save();
-    const size_t       count     = mutex_valid(mutex) ?
-                                       arch_s_wait_queue_waiter_count(&mutex->waiters) :
-                                       0U;
+    const size_t count = mutex_valid(mutex) ? arch_s_wait_queue_waiter_count(&mutex->waiters) : 0U;
     arch_irq_restore(irq_state);
     return count;
 }

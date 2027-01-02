@@ -94,10 +94,9 @@ cell_property(Buffer* b, u32 nameoff, u32 value)
 static u32
 string_offset(const char* needle)
 {
-    static const char strings[] =
-        "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
-        "no-map\0reusable\0size\0";
-    size_t off = 0;
+    static const char strings[] = "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
+                                  "no-map\0reusable\0size\0";
+    size_t            off       = 0;
     while (off < sizeof(strings)) {
         if (strcmp(strings + off, needle) == 0)
             return (u32)off;
@@ -121,12 +120,10 @@ static bool
 host_slab_boundary_tests(void)
 {
     static const size_t request_sizes[] = {
-        1U,   16U,  17U,  32U,  33U,  64U,   65U,   128U,
-        129U, 256U, 257U, 512U, 513U, 1024U, 1025U,
+        1U, 16U, 17U, 32U, 33U, 64U, 65U, 128U, 129U, 256U, 257U, 512U, 513U, 1024U, 1025U,
     };
     void* pointers[sizeof(request_sizes) / sizeof(request_sizes[0])] = { 0 };
-    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]);
-         ++i) {
+    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]); ++i) {
         pointers[i] = kmalloc(request_sizes[i]);
         if (pointers[i] == NULL || ((usize)pointers[i] & 15U) != 0U)
             goto fail;
@@ -134,8 +131,7 @@ host_slab_boundary_tests(void)
     }
     if (!heap_validate() || !slab_validate())
         goto fail;
-    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]);
-         ++i) {
+    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]); ++i) {
         const unsigned char  expected = (unsigned char)(0x31U + i);
         const unsigned char* bytes    = pointers[i];
         if (bytes[0] != expected || bytes[request_sizes[i] - 1U] != expected)
@@ -143,8 +139,7 @@ host_slab_boundary_tests(void)
     }
     if (kfree_checked((unsigned char*)pointers[0] + 1U))
         goto fail;
-    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]);
-         ++i) {
+    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]); ++i) {
         if (!kfree_checked(pointers[i]))
             goto fail;
         pointers[i] = NULL;
@@ -154,8 +149,8 @@ host_slab_boundary_tests(void)
 
     void* first  = kmalloc(16U);
     void* second = kmalloc(16U);
-    if (first == NULL || second == NULL || !kfree_checked(first) ||
-        kfree_checked(first) || !kfree_checked(second))
+    if (first == NULL || second == NULL || !kfree_checked(first) || kfree_checked(first) ||
+        !kfree_checked(second))
         goto fail;
     if (!slab_validate())
         goto fail;
@@ -164,8 +159,7 @@ host_slab_boundary_tests(void)
     return true;
 
 fail:
-    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]);
-         ++i)
+    for (size_t i = 0; i < sizeof(request_sizes) / sizeof(request_sizes[0]); ++i)
         if (pointers[i] != NULL)
             (void)kfree_checked(pointers[i]);
     return false;
@@ -210,8 +204,8 @@ host_sv39_oom_tests(void)
                  SV39_PAGE_4K,
                  SV39_FLAG_READ | SV39_FLAG_WRITE) ||
         !sv39_get_info(&space, &page_tables) || page_tables.table_pages != 1U ||
-        page_tables.leaf_entries != 0U || !sv39_validate(&space) ||
-        !memory_get_info(&current) || current.free_pages != 1U)
+        page_tables.leaf_entries != 0U || !sv39_validate(&space) || !memory_get_info(&current) ||
+        current.free_pages != 1U)
         goto cleanup;
 
     passed = true;
@@ -241,10 +235,8 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
     BootVmInfo  info;
 
     if (!memory_get_info(&before) || memory_get_ram_region_count() != 3U ||
-        !memory_get_ram_region(0, &first_region) ||
-        !memory_get_ram_region(1, &second_region) ||
-        !memory_get_ram_region(2, &third_region) ||
-        first_region.base >= first_region.limit ||
+        !memory_get_ram_region(0, &first_region) || !memory_get_ram_region(1, &second_region) ||
+        !memory_get_ram_region(2, &third_region) || first_region.base >= first_region.limit ||
         first_region.limit != before.physical_base + 10U * 1024U * 1024U ||
         second_region.base != first_region.limit + 2U * PAGE_SIZE ||
         second_region.limit != before.physical_base + 16U * 1024U * 1024U ||
@@ -294,9 +286,8 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
         .mmio_regions      = invalid_regions,
         .mmio_region_count = 2U,
     };
-    if (boot_vm_build(&space, &kernel, &invalid_platform) ||
-        space.cookie != 0 || !memory_get_info(&current) ||
-        current.free_pages != before.free_pages)
+    if (boot_vm_build(&space, &kernel, &invalid_platform) || space.cookie != 0 ||
+        !memory_get_info(&current) || current.free_pages != before.free_pages)
         return false;
 
     /* Force failure while allocating the first lower-level page-table path.
@@ -320,9 +311,8 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
             goto oom_cleanup;
         held_pages[held_count++] = page;
     }
-    if (boot_vm_build(&space, &kernel, platform_boot_vm_descriptor()) ||
-        space.cookie != 0 || !memory_get_info(&current) ||
-        current.free_pages != 2U)
+    if (boot_vm_build(&space, &kernel, platform_boot_vm_descriptor()) || space.cookie != 0 ||
+        !memory_get_info(&current) || current.free_pages != 2U)
         goto oom_cleanup;
     for (size_t i = 0; i < held_count; ++i) {
         if (!memory_page_free(held_pages[i]))
@@ -339,12 +329,9 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
         return false;
 
     /* The no-map carveout must remain absent from the direct map. */
-    const u64 no_map_virtual =
-        VM_LAYOUT_DIRECT_MAP_BASE + u64_c(10) * 1024U * 1024U;
+    const u64       no_map_virtual = VM_LAYOUT_DIRECT_MAP_BASE + u64_c(10) * 1024U * 1024U;
     Sv39Translation no_map_translation;
-    if (sv39_translate(&space.address_space,
-                       no_map_virtual,
-                       &no_map_translation)) {
+    if (sv39_translate(&space.address_space, no_map_virtual, &no_map_translation)) {
         (void)boot_vm_destroy(&space);
         return false;
     }
@@ -352,30 +339,23 @@ host_boot_vm_tests(usize kernel_begin, usize kernel_end)
     const u64    identity_page_count            = image_size / PAGE_SIZE;
     const size_t table_pages_before_retirement  = info.page_table_pages;
     const size_t leaf_entries_before_retirement = info.leaf_entries;
-    if (info.identity_pages != identity_page_count ||
-        info.kernel_pages != info.identity_pages ||
-        info.direct_map_pages == 0 || info.ram_regions != 3U ||
-        info.mmio_pages != u64_c(1561) || info.page_table_pages <= 1U ||
-        info.leaf_entries == 0U ||
+    if (info.identity_pages != identity_page_count || info.kernel_pages != info.identity_pages ||
+        info.direct_map_pages == 0 || info.ram_regions != 3U || info.mmio_pages != u64_c(1561) ||
+        info.page_table_pages <= 1U || info.leaf_entries == 0U ||
         !sv39_build_satp(&space.address_space, 0, &(u64){ 0 }) ||
         !boot_vm_retire_identity(&space, &kernel) ||
-        !boot_vm_validate_retired(&space,
-                                  &kernel,
-                                  platform_boot_vm_descriptor()) ||
+        !boot_vm_validate_retired(&space, &kernel, platform_boot_vm_descriptor()) ||
         !boot_vm_get_info(&space, &info) || info.identity_pages != 0U ||
         info.kernel_pages != identity_page_count ||
-        info.leaf_entries !=
-            leaf_entries_before_retirement - (size_t)identity_page_count ||
-        info.page_table_pages >= table_pages_before_retirement ||
-        !boot_vm_destroy(&space) || !memory_get_info(&after) ||
-        after.free_pages != before.free_pages)
+        info.leaf_entries != leaf_entries_before_retirement - (size_t)identity_page_count ||
+        info.page_table_pages >= table_pages_before_retirement || !boot_vm_destroy(&space) ||
+        !memory_get_info(&after) || after.free_pages != before.free_pages)
         return false;
 
-    puts(
-        "HOST BOOT VM TEST: PASS platform-mmio-validation=PASS identity=retired "
-        "high-half=PASS direct-map-banks=PASS ram-hole=unmapped "
-        "no-map=unmapped mmio=PASS satp=prepared-only "
-        "identity-retirement=PASS oom-rollback=PASS reclaim=PASS");
+    puts("HOST BOOT VM TEST: PASS platform-mmio-validation=PASS identity=retired "
+         "high-half=PASS direct-map-banks=PASS ram-hole=unmapped "
+         "no-map=unmapped mmio=PASS satp=prepared-only "
+         "identity-retirement=PASS oom-rollback=PASS reclaim=PASS");
     return true;
 
 oom_cleanup:
@@ -398,9 +378,8 @@ host_heap_specialized_tests(void)
     u32           random_state         = u32_c(0x7a31c4d9);
     int           foreign_object       = 0;
 
-    if (!heap_validate() || !kfree_checked(NULL) || kmalloc(0) != NULL ||
-        kcalloc(0, 1U) != NULL || kcalloc(1U, 0) != NULL ||
-        kcalloc(SIZE_MAX, 2U) != NULL)
+    if (!heap_validate() || !kfree_checked(NULL) || kmalloc(0) != NULL || kcalloc(0, 1U) != NULL ||
+        kcalloc(1U, 0) != NULL || kcalloc(SIZE_MAX, 2U) != NULL)
         return false;
 
     /* Invalid frees must leave all accounting and topology unchanged. */
@@ -410,16 +389,13 @@ host_heap_specialized_tests(void)
     HeapInfo before_invalid;
     HeapInfo after_invalid;
     if (!heap_get_info(&before_invalid) || kfree_checked(&foreign_object) ||
-        kfree_checked(probe + 1U) || kfree_checked(probe + 16U) ||
-        !heap_get_info(&after_invalid) ||
+        kfree_checked(probe + 1U) || kfree_checked(probe + 16U) || !heap_get_info(&after_invalid) ||
         before_invalid.extent_count != after_invalid.extent_count ||
         before_invalid.extent_pages != after_invalid.extent_pages ||
         before_invalid.allocated_blocks != after_invalid.allocated_blocks ||
         before_invalid.allocated_bytes != after_invalid.allocated_bytes ||
         before_invalid.free_bytes != after_invalid.free_bytes ||
-        before_invalid.allocation_failures !=
-            after_invalid.allocation_failures ||
-        !heap_validate())
+        before_invalid.allocation_failures != after_invalid.allocation_failures || !heap_validate())
         return false;
     if (!kfree_checked(probe) || kfree_checked(probe) || !heap_validate())
         return false;
@@ -444,20 +420,17 @@ host_heap_specialized_tests(void)
         const u32    value = stress_random(&random_state);
         const size_t slot  = (size_t)(value % SLOT_COUNT);
         if (slots[slot] == NULL) {
-            const size_t size =
-                (size_t)(stress_random(&random_state) % 16384U) + 1U;
-            void* pointer = kmalloc(size);
+            const size_t size    = (size_t)(stress_random(&random_state) % 16384U) + 1U;
+            void*        pointer = kmalloc(size);
             if (pointer == NULL || (((usize)pointer & 15U) != 0))
                 goto fail;
-            slots[slot] = pointer;
-            sizes[slot] = size;
-            patterns[slot] =
-                (unsigned char)((operation * 37U + slot * 19U) & 0xffU);
+            slots[slot]    = pointer;
+            sizes[slot]    = size;
+            patterns[slot] = (unsigned char)((operation * 37U + slot * 19U) & 0xffU);
             memset(pointer, patterns[slot], size);
         } else {
             const unsigned char* bytes = slots[slot];
-            if (bytes[0] != patterns[slot] ||
-                bytes[sizes[slot] - 1U] != patterns[slot] ||
+            if (bytes[0] != patterns[slot] || bytes[sizes[slot] - 1U] != patterns[slot] ||
                 bytes[sizes[slot] / 2U] != patterns[slot])
                 goto fail;
             for (size_t offset = 997U; offset < sizes[slot]; offset += 997U)
@@ -475,17 +448,16 @@ host_heap_specialized_tests(void)
     for (size_t slot = 0; slot < SLOT_COUNT; ++slot) {
         if (slots[slot] != NULL) {
             const unsigned char* bytes = slots[slot];
-            if (bytes[0] != patterns[slot] ||
-                bytes[sizes[slot] - 1U] != patterns[slot] ||
+            if (bytes[0] != patterns[slot] || bytes[sizes[slot] - 1U] != patterns[slot] ||
                 !kfree_checked(slots[slot]))
                 goto fail;
             slots[slot] = NULL;
         }
     }
     HeapInfo after_churn;
-    if (!heap_validate() || !heap_get_info(&after_churn) ||
-        after_churn.allocated_blocks != 0 || after_churn.allocated_bytes != 0 ||
-        after_churn.extent_count != 1U || after_churn.extent_pages != 1U)
+    if (!heap_validate() || !heap_get_info(&after_churn) || after_churn.allocated_blocks != 0 ||
+        after_churn.allocated_bytes != 0 || after_churn.extent_count != 1U ||
+        after_churn.extent_pages != 1U)
         return false;
 
     /* A large allocation crosses many pages and must release its extent. */
@@ -500,11 +472,9 @@ host_heap_specialized_tests(void)
         return false;
     large[0]               = 0x4aU;
     large[large_size - 1U] = 0xa4U;
-    if (large[0] != 0x4aU || large[large_size - 1U] != 0xa4U ||
-        !heap_get_info(&during_large) ||
+    if (large[0] != 0x4aU || large[large_size - 1U] != 0xa4U || !heap_get_info(&during_large) ||
         during_large.extent_pages <= before_large.extent_pages ||
-        during_large.extent_count <= before_large.extent_count ||
-        !heap_validate()) {
+        during_large.extent_count <= before_large.extent_count || !heap_validate()) {
         (void)kfree_checked(large);
         return false;
     }
@@ -513,23 +483,19 @@ host_heap_specialized_tests(void)
         after_large.extent_pages != before_large.extent_pages ||
         after_large.free_bytes != before_large.free_bytes ||
         after_large.allocated_blocks != before_large.allocated_blocks ||
-        after_large.allocated_bytes != before_large.allocated_bytes ||
-        !heap_validate())
+        after_large.allocated_bytes != before_large.allocated_bytes || !heap_validate())
         return false;
 
     /* This request exceeds the synthetic RAM size; failure must be atomic. */
     HeapInfo before_oom;
     HeapInfo after_oom;
-    if (!heap_get_info(&before_oom) ||
-        kmalloc((size_t)TEST_RAM_SIZE * 2U) != NULL ||
-        !heap_get_info(&after_oom) ||
-        after_oom.extent_count != before_oom.extent_count ||
+    if (!heap_get_info(&before_oom) || kmalloc((size_t)TEST_RAM_SIZE * 2U) != NULL ||
+        !heap_get_info(&after_oom) || after_oom.extent_count != before_oom.extent_count ||
         after_oom.extent_pages != before_oom.extent_pages ||
         after_oom.free_bytes != before_oom.free_bytes ||
         after_oom.allocated_blocks != before_oom.allocated_blocks ||
         after_oom.allocated_bytes != before_oom.allocated_bytes ||
-        after_oom.allocation_failures != before_oom.allocation_failures + 1U ||
-        !heap_validate())
+        after_oom.allocation_failures != before_oom.allocation_failures + 1U || !heap_validate())
         return false;
 
     puts("HOST HEAP SPECIALIZED: PASS invalid-free=PASS churn-ops=5000 "
@@ -564,10 +530,7 @@ make_fdt(unsigned char* destination, usize ram_base, usize fdt_address)
 
     begin_node(&structure, "memory@80000000");
     const char device_type[] = "memory";
-    property(&structure,
-             string_offset("device_type"),
-             device_type,
-             sizeof(device_type));
+    property(&structure, string_offset("device_type"), device_type, sizeof(device_type));
     Buffer reg = { 0 };
     put_be64(&reg, (u64)ram_base);
     put_be64(&reg, 16U * 1024U * 1024U);
@@ -594,20 +557,16 @@ make_fdt(unsigned char* destination, usize ram_base, usize fdt_address)
     Buffer reserved = { 0 };
     put_be64(&reserved, (u64)(ram_base + 10U * 1024U * 1024U));
     put_be64(&reserved, 2U * 4096U);
-    property(&structure,
-             string_offset("reg"),
-             reserved.bytes,
-             (u32)reserved.length);
+    property(&structure, string_offset("reg"), reserved.bytes, (u32)reserved.length);
     property(&structure, string_offset("no-map"), NULL, 0U);
     end_node(&structure);
     end_node(&structure);
     end_node(&structure);
     token(&structure, FDT_END);
 
-    static const unsigned char strings[] =
-        "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
-        "no-map\0reusable\0size\0";
-    Buffer blob = { 0 };
+    static const unsigned char strings[] = "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
+                                           "no-map\0reusable\0size\0";
+    Buffer                     blob      = { 0 };
     for (size_t i = 0; i < 40U; ++i)
         blob.bytes[blob.length++] = 0;
     /* One 64-bit reservation plus the terminating zero pair. */
@@ -649,17 +608,11 @@ make_zero_base_fdt(unsigned char* destination, bool dynamic_reserved)
 
     begin_node(&structure, "memory@0");
     const char device_type[] = "memory";
-    property(&structure,
-             string_offset("device_type"),
-             device_type,
-             sizeof(device_type));
+    property(&structure, string_offset("device_type"), device_type, sizeof(device_type));
     Buffer memory_reg = { 0 };
     put_be64(&memory_reg, 0U);
     put_be64(&memory_reg, 64U * 1024U * 1024U);
-    property(&structure,
-             string_offset("reg"),
-             memory_reg.bytes,
-             (u32)memory_reg.length);
+    property(&structure, string_offset("reg"), memory_reg.bytes, (u32)memory_reg.length);
     end_node(&structure);
 
     if (dynamic_reserved) {
@@ -670,10 +623,7 @@ make_zero_base_fdt(unsigned char* destination, bool dynamic_reserved)
         begin_node(&structure, "dynamic-pool");
         Buffer dynamic_size = { 0 };
         put_be64(&dynamic_size, 2U * 1024U * 1024U);
-        property(&structure,
-                 string_offset("size"),
-                 dynamic_size.bytes,
-                 (u32)dynamic_size.length);
+        property(&structure, string_offset("size"), dynamic_size.bytes, (u32)dynamic_size.length);
         end_node(&structure);
         end_node(&structure);
     }
@@ -681,10 +631,9 @@ make_zero_base_fdt(unsigned char* destination, bool dynamic_reserved)
     end_node(&structure);
     token(&structure, FDT_END);
 
-    static const unsigned char strings[] =
-        "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
-        "no-map\0reusable\0size\0";
-    Buffer blob = { 0 };
+    static const unsigned char strings[] = "#address-cells\0#size-cells\0device_type\0reg\0ranges\0"
+                                           "no-map\0reusable\0size\0";
+    Buffer                     blob      = { 0 };
     for (size_t i = 0; i < 40U; ++i)
         blob.bytes[blob.length++] = 0;
     const u32 reserve_offset = 40U;
@@ -731,8 +680,7 @@ host_fdt_firmware_reservation_allocator_test(usize ram_base)
         before.free_pages > SIZE_MAX / sizeof(*pages) ||
         memory_get_firmware_reservation_count() != 2U ||
         !memory_get_firmware_reservation(0U, &firmware_reservation) ||
-        firmware_reservation.physical_base !=
-            ram_base + (usize)(2U * 1024U * 1024U) ||
+        firmware_reservation.physical_base != ram_base + (usize)(2U * 1024U * 1024U) ||
         firmware_reservation.size != 64U * 1024U)
         return false;
     pages = malloc((size_t)before.free_pages * sizeof(*pages));
@@ -775,8 +723,7 @@ host_zero_page_allocator_test(void)
     if (arena == MAP_FAILED || (usize)arena != host_base) {
         if (arena != MAP_FAILED)
             (void)munmap(arena, arena_size);
-        puts(
-            "HOST MEMORY ZERO-BASE TEST: unable to reserve low physical arena");
+        puts("HOST MEMORY ZERO-BASE TEST: unable to reserve low physical arena");
         return false;
     }
 
@@ -784,12 +731,11 @@ host_zero_page_allocator_test(void)
     make_zero_base_fdt((unsigned char*)fdt_address, false);
     const usize kernel_begin = host_base + 64U * 1024U;
     const usize kernel_end   = host_base + 320U * 1024U;
-    bool        passed = memory_init(fdt_address, kernel_begin, kernel_end);
+    bool        passed       = memory_init(fdt_address, kernel_begin, kernel_end);
     MemoryInfo  info;
     if (passed)
-        passed = memory_get_info(&info) && info.physical_base == 0U &&
-                 info.free_pages != 0U && !info.fdt_reserved_memory_present &&
-                 info.fdt_reserved_memory_regions == 0U &&
+        passed = memory_get_info(&info) && info.physical_base == 0U && info.free_pages != 0U &&
+                 !info.fdt_reserved_memory_present && info.fdt_reserved_memory_regions == 0U &&
                  memory_get_firmware_reservation_count() == 0U;
 
     usize page = 0U;
@@ -864,12 +810,10 @@ main(void)
     if (!memory_get_info(&info))
         return 1;
     if (info.memory_banks != 2U || info.managed_pages != 7084U ||
-        !info.fdt_reserved_memory_present ||
-        info.fdt_reserved_memory_regions != 2U ||
+        !info.fdt_reserved_memory_present || info.fdt_reserved_memory_regions != 2U ||
         info.fdt_reserved_memory_ram_regions != 2U ||
         info.fdt_reserved_memory_no_map_regions != 1U ||
-        memory_phys_to_virt(base + 2U * 1024U * 1024U, (size_t)PAGE_SIZE) ==
-            NULL) {
+        memory_phys_to_virt(base + 2U * 1024U * 1024U, (size_t)PAGE_SIZE) == NULL) {
         puts("HOST MEMORY TEST: range-accounting FAIL");
         return 1;
     }
@@ -911,9 +855,9 @@ main(void)
     }
     HeapInfo heap;
     SlabInfo slab;
-    if (!heap_get_info(&heap) || heap.allocated_blocks != 0 ||
-        heap.extent_count == 0 || !slab_get_info(&slab) || !slab_validate() ||
-        slab.pages != 0 || slab.allocated_objects != 0) {
+    if (!heap_get_info(&heap) || heap.allocated_blocks != 0 || heap.extent_count == 0 ||
+        !slab_get_info(&slab) || !slab_validate() || slab.pages != 0 ||
+        slab.allocated_objects != 0) {
         puts("HOST HEAP TEST: accounting FAIL");
         return 1;
     }
@@ -986,20 +930,16 @@ main(void)
         const usize page = memory_page_alloc();
         if (page == 0)
             break;
-        const bool in_bank_one = page >= base &&
-                                 page < base + 16U * 1024U * 1024U;
-        const bool in_bank_two = page >= base + 20U * 1024U * 1024U &&
-                                 page < base + TEST_RAM_SIZE;
-        const bool in_kernel = page < kernel_end &&
-                               page + PAGE_SIZE > kernel_begin;
+        const bool in_bank_one = page >= base && page < base + 16U * 1024U * 1024U;
+        const bool in_bank_two = page >= base + 20U * 1024U * 1024U && page < base + TEST_RAM_SIZE;
+        const bool in_kernel   = page < kernel_end && page + PAGE_SIZE > kernel_begin;
         const bool in_memreserve = page >= base + 8U * 1024U * 1024U &&
                                    page < base + 8U * 1024U * 1024U + 4096U;
         const bool in_reserved_memory = page >= base + 10U * 1024U * 1024U &&
-                                        page <
-                                            base + 10U * 1024U * 1024U + 8192U;
+                                        page < base + 10U * 1024U * 1024U + 8192U;
         const bool is_fdt = page >= fdt_address && page < fdt_address + 4096U;
-        if ((!in_bank_one && !in_bank_two) || in_kernel || in_memreserve ||
-            in_reserved_memory || is_fdt || allocated_count >= 7168U) {
+        if ((!in_bank_one && !in_bank_two) || in_kernel || in_memreserve || in_reserved_memory ||
+            is_fdt || allocated_count >= 7168U) {
             puts("HOST MEMORY TEST: reservation/hole FAIL");
             return 1;
         }
@@ -1017,8 +957,7 @@ main(void)
         }
     }
     const usize probe_page = memory_page_alloc();
-    if (probe_page == 0 || !memory_page_free(probe_page) ||
-        memory_page_free(probe_page)) {
+    if (probe_page == 0 || !memory_page_free(probe_page) || memory_page_free(probe_page)) {
         puts("HOST MEMORY TEST: double-free FAIL");
         return 1;
     }
@@ -1030,40 +969,32 @@ main(void)
         return 1;
     }
     ((unsigned char*)fdt_address)[0] = saved_magic;
-    if (!memory_init(fdt_address, kernel_begin, kernel_end) ||
-        memory_direct_map_is_active()) {
+    if (!memory_init(fdt_address, kernel_begin, kernel_end) || memory_direct_map_is_active()) {
         puts("HOST MEMORY TEST: PA/VA setup FAIL");
         return 1;
     }
-    const usize probe_physical = base + 2U * 1024U * 1024U;
-    void*       identity_pointer =
-        memory_phys_to_virt(probe_physical, (size_t)PAGE_SIZE);
+    const usize probe_physical   = base + 2U * 1024U * 1024U;
+    void*       identity_pointer = memory_phys_to_virt(probe_physical, (size_t)PAGE_SIZE);
     if ((usize)identity_pointer != probe_physical ||
-        memory_phys_to_virt(base + 18U * 1024U * 1024U, (size_t)PAGE_SIZE) !=
-            NULL ||
-        memory_phys_to_virt(base + 10U * 1024U * 1024U, (size_t)PAGE_SIZE) !=
-            NULL ||
+        memory_phys_to_virt(base + 18U * 1024U * 1024U, (size_t)PAGE_SIZE) != NULL ||
+        memory_phys_to_virt(base + 10U * 1024U * 1024U, (size_t)PAGE_SIZE) != NULL ||
         !memory_direct_map_activate() || !memory_direct_map_is_active()) {
         puts("HOST MEMORY TEST: PA/VA activation FAIL");
         return 1;
     }
-    void* direct_pointer =
-        memory_phys_to_virt(probe_physical, (size_t)PAGE_SIZE);
-    const usize expected_direct = (usize)VM_LAYOUT_DIRECT_MAP_BASE +
-                                  (probe_physical - info.physical_base);
-    if ((usize)direct_pointer != expected_direct ||
-        (usize)direct_pointer == probe_physical ||
-        memory_phys_to_virt(base + 18U * 1024U * 1024U, (size_t)PAGE_SIZE) !=
-            NULL ||
-        memory_phys_to_virt(base + 10U * 1024U * 1024U, (size_t)PAGE_SIZE) !=
-            NULL) {
+    void*       direct_pointer = memory_phys_to_virt(probe_physical, (size_t)PAGE_SIZE);
+    const usize expected_direct =
+        (usize)VM_LAYOUT_DIRECT_MAP_BASE + (probe_physical - info.physical_base);
+    if ((usize)direct_pointer != expected_direct || (usize)direct_pointer == probe_physical ||
+        memory_phys_to_virt(base + 18U * 1024U * 1024U, (size_t)PAGE_SIZE) != NULL ||
+        memory_phys_to_virt(base + 10U * 1024U * 1024U, (size_t)PAGE_SIZE) != NULL) {
         puts("HOST MEMORY TEST: PA/VA translation FAIL");
         return 1;
     }
     puts("HOST PA/VA CONTRACT TEST: PASS identity-before-activation=PASS "
          "direct-map-after-activation=PASS ram-hole=reject no-map=reject");
-    printf("HOST MEMORY TEST: PASS banks=%" PRIu32 " reserved=%" PRIu32
-           " managed-pages=%" PRIu64 " free-pages-before-tests=%" PRIu64 "\n",
+    printf("HOST MEMORY TEST: PASS banks=%" PRIu32 " reserved=%" PRIu32 " managed-pages=%" PRIu64
+           " free-pages-before-tests=%" PRIu64 "\n",
            info.memory_banks,
            info.reserved_regions,
            info.managed_pages,

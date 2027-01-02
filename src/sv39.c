@@ -19,9 +19,8 @@ enum {
 #define SV39_PTE_GLOBAL   (u64_c(1) << 5)
 #define SV39_PTE_ACCESSED (u64_c(1) << 6)
 #define SV39_PTE_DIRTY    (u64_c(1) << 7)
-#define SV39_PTE_PERMISSION_MASK                                      \
-    (SV39_PTE_READ | SV39_PTE_WRITE | SV39_PTE_EXEC | SV39_PTE_USER | \
-     SV39_PTE_GLOBAL)
+#define SV39_PTE_PERMISSION_MASK \
+    (SV39_PTE_READ | SV39_PTE_WRITE | SV39_PTE_EXEC | SV39_PTE_USER | SV39_PTE_GLOBAL)
 #define SV39_PTE_DEFINED_LOW_MASK u64_c(0xff)
 #define SV39_PPN_BITS             44U
 #define SV39_PPN_MASK             ((u64_c(1) << SV39_PPN_BITS) - u64_c(1))
@@ -41,11 +40,9 @@ _Static_assert((SV39_ENTRIES_PER_TABLE & (SV39_ENTRIES_PER_TABLE - 1)) == 0,
 static bool
 address_space_ready(const Sv39AddressSpace* space)
 {
-    return space != NULL && space->cookie == SV39_SPACE_COOKIE &&
-           space->root_physical != 0 &&
+    return space != NULL && space->cookie == SV39_SPACE_COOKIE && space->root_physical != 0 &&
            (space->root_physical & (usize)(PAGE_SIZE - 1U)) == 0 &&
-           (u64)space->root_physical <= SV39_MAX_PHYSICAL_ADDRESS &&
-           space->table_pages != 0;
+           (u64)space->root_physical <= SV39_MAX_PHYSICAL_ADDRESS && space->table_pages != 0;
 }
 
 static bool
@@ -93,8 +90,7 @@ static bool
 physical_range_is_valid(usize physical_address, u64 page_size)
 {
     const u64 address = (u64)physical_address;
-    if ((address & (page_size - 1U)) != 0 ||
-        address > SV39_MAX_PHYSICAL_ADDRESS)
+    if ((address & (page_size - 1U)) != 0 || address > SV39_MAX_PHYSICAL_ADDRESS)
         return false;
     return page_size - 1U <= SV39_MAX_PHYSICAL_ADDRESS - address;
 }
@@ -131,8 +127,7 @@ make_nonleaf_pte(usize physical_address)
 static u64
 make_leaf_pte(usize physical_address, u64 flags)
 {
-    u64 pte = (((u64)physical_address >> 12) << 10) | SV39_PTE_VALID | flags |
-              SV39_PTE_ACCESSED;
+    u64 pte = (((u64)physical_address >> 12) << 10) | SV39_PTE_VALID | flags | SV39_PTE_ACCESSED;
     if ((flags & SV39_PTE_WRITE) != 0)
         pte |= SV39_PTE_DIRTY;
     return pte;
@@ -142,8 +137,7 @@ static bool
 leaf_pte_is_valid(u64 pte, unsigned level)
 {
     const u64 allowed = SV39_PTE_PPN_MASK | SV39_PTE_DEFINED_LOW_MASK;
-    if ((pte & SV39_PTE_VALID) == 0 || (pte & ~allowed) != 0 ||
-        !pte_is_leaf(pte))
+    if ((pte & SV39_PTE_VALID) == 0 || (pte & ~allowed) != 0 || !pte_is_leaf(pte))
         return false;
 
     const u64 flags = pte & SV39_PTE_PERMISSION_MASK;
@@ -159,8 +153,8 @@ static bool
 nonleaf_pte_is_valid(u64 pte)
 {
     const u64 allowed = SV39_PTE_PPN_MASK | SV39_PTE_VALID;
-    return (pte & SV39_PTE_VALID) != 0 && !pte_is_leaf(pte) &&
-           (pte & ~allowed) == 0 && pte_physical_address(pte) != 0;
+    return (pte & SV39_PTE_VALID) != 0 && !pte_is_leaf(pte) && (pte & ~allowed) == 0 &&
+           pte_physical_address(pte) != 0;
 }
 
 static u64*
@@ -176,9 +170,7 @@ typedef struct {
 } CreatedTable;
 
 static void
-rollback_created_tables(CreatedTable*     created,
-                        size_t            count,
-                        Sv39AddressSpace* space)
+rollback_created_tables(CreatedTable* created, size_t count, Sv39AddressSpace* space)
 {
     while (count != 0) {
         CreatedTable* item = &created[count - 1U];
@@ -200,10 +192,7 @@ table_is_empty(const u64* table)
 }
 
 static bool
-validate_table(const u64* table,
-               unsigned   level,
-               size_t*    table_pages,
-               size_t*    leaf_entries)
+validate_table(const u64* table, unsigned level, size_t* table_pages, size_t* leaf_entries)
 {
     if (table == NULL || table_pages == NULL || leaf_entries == NULL)
         return false;
@@ -236,12 +225,11 @@ validate_table(const u64* table,
 static bool
 address_space_tables_are_valid(const Sv39AddressSpace* space)
 {
-    size_t     table_pages  = 1U;
-    size_t     leaf_entries = 0U;
-    const u64* root         = page_table_at(space->root_physical);
-    const bool topology_valid =
-        root != NULL &&
-        validate_table(root, SV39_TOP_LEVEL, &table_pages, &leaf_entries);
+    size_t     table_pages    = 1U;
+    size_t     leaf_entries   = 0U;
+    const u64* root           = page_table_at(space->root_physical);
+    const bool topology_valid = root != NULL &&
+                                validate_table(root, SV39_TOP_LEVEL, &table_pages, &leaf_entries);
     return topology_valid && table_pages == space->table_pages &&
            leaf_entries == space->leaf_entries;
 }
@@ -313,10 +301,8 @@ sv39_address_space_destroy(Sv39AddressSpace* space)
     }
 
     u64*       root           = page_table_at(space->root_physical);
-    const bool children_freed = root != NULL &&
-                                destroy_subtables(root, SV39_TOP_LEVEL);
-    const bool root_freed = children_freed &&
-                            memory_page_free(space->root_physical);
+    const bool children_freed = root != NULL && destroy_subtables(root, SV39_TOP_LEVEL);
+    const bool root_freed     = children_freed && memory_page_free(space->root_physical);
     if (root_freed) {
         *space = (Sv39AddressSpace){ 0 };
     }
@@ -332,12 +318,10 @@ sv39_map(Sv39AddressSpace* space,
          u64               flags)
 {
     unsigned target_level;
-    if (!address_space_ready(space) ||
-        !virtual_address_is_canonical(virtual_address) ||
+    if (!address_space_ready(space) || !virtual_address_is_canonical(virtual_address) ||
         !page_size_to_level(page_size, &target_level) ||
         (virtual_address & (page_size - 1U)) != 0 ||
-        !physical_range_is_valid(physical_address, page_size) ||
-        !protection_flags_are_valid(flags))
+        !physical_range_is_valid(physical_address, page_size) || !protection_flags_are_valid(flags))
         return false;
 
     const usize irq_state = arch_irq_save();
@@ -355,8 +339,7 @@ sv39_map(Sv39AddressSpace* space,
         const u64      current = table[index];
         if (current == 0) {
             const usize child_physical = memory_page_alloc();
-            if (child_physical == 0 ||
-                (u64)child_physical > SV39_MAX_PHYSICAL_ADDRESS) {
+            if (child_physical == 0 || (u64)child_physical > SV39_MAX_PHYSICAL_ADDRESS) {
                 if (child_physical != 0)
                     (void)memory_page_free(child_physical);
                 goto done;
@@ -401,12 +384,9 @@ done:
 }
 
 bool
-sv39_unmap(Sv39AddressSpace* space,
-           u64               virtual_address,
-           Sv39Translation*  removed)
+sv39_unmap(Sv39AddressSpace* space, u64 virtual_address, Sv39Translation* removed)
 {
-    if (!address_space_ready(space) ||
-        !virtual_address_is_canonical(virtual_address))
+    if (!address_space_ready(space) || !virtual_address_is_canonical(virtual_address))
         return false;
 
     const usize irq_state = arch_irq_save();
@@ -436,11 +416,9 @@ sv39_unmap(Sv39AddressSpace* space,
 
             if (removed != NULL) {
                 *removed = (Sv39Translation){
-                    .physical_address =
-                        physical_base +
-                        (usize)(virtual_address & (page_size - 1U)),
-                    .page_size = page_size,
-                    .flags     = flags,
+                    .physical_address = physical_base + (usize)(virtual_address & (page_size - 1U)),
+                    .page_size        = page_size,
+                    .flags            = flags,
                 };
             }
 
@@ -477,9 +455,7 @@ done:
 }
 
 bool
-sv39_translate(const Sv39AddressSpace* space,
-               u64                     virtual_address,
-               Sv39Translation*        out)
+sv39_translate(const Sv39AddressSpace* space, u64 virtual_address, Sv39Translation* out)
 {
     if (!address_space_ready(space) || out == NULL ||
         !virtual_address_is_canonical(virtual_address))
@@ -557,7 +533,7 @@ sv39_build_satp(const Sv39AddressSpace* space, u16 asid, u64* satp_out)
         return false;
 
     const usize irq_state = arch_irq_save();
-    *satp_out = SV39_SATP_MODE | ((u64)asid << SV39_SATP_ASID_SHIFT) |
+    *satp_out             = SV39_SATP_MODE | ((u64)asid << SV39_SATP_ASID_SHIFT) |
                 ((u64)space->root_physical >> 12);
     arch_irq_restore(irq_state);
     return true;
@@ -577,44 +553,40 @@ sv39_selftest(void)
         return false;
 
     const usize root_page = space.root_physical;
-    bool        passed =
-        !sv39_address_space_init(&space) && space.root_physical == root_page &&
-        sv39_build_satp(&space, u16_c(0x1234), &satp) && (satp >> 60) == 8U &&
-        ((satp >> SV39_SATP_ASID_SHIFT) & u64_c(0xffff)) == 0x1234U &&
-        (satp & SV39_PPN_MASK) == ((u64)space.root_physical >> 12);
+    bool        passed    = !sv39_address_space_init(&space) && space.root_physical == root_page &&
+                  sv39_build_satp(&space, u16_c(0x1234), &satp) && (satp >> 60) == 8U &&
+                  ((satp >> SV39_SATP_ASID_SHIFT) & u64_c(0xffff)) == 0x1234U &&
+                  (satp & SV39_PPN_MASK) == ((u64)space.root_physical >> 12);
 
     /* Invalid inputs must not allocate page-table pages or alter mappings. */
-    passed = passed &&
-             !sv39_map(&space,
-                       u64_c(0x0000008000000000),
-                       (usize)u64_c(0x80200000),
-                       SV39_PAGE_4K,
-                       SV39_FLAG_READ) &&
-             !sv39_map(&space,
-                       u64_c(0x0000000020000001),
-                       (usize)u64_c(0x80400000),
-                       SV39_PAGE_2M,
-                       SV39_FLAG_READ) &&
-             !sv39_map(&space,
-                       u64_c(0x0000000020000000),
-                       (usize)u64_c(0x80401000),
-                       SV39_PAGE_2M,
-                       SV39_FLAG_READ) &&
-             !sv39_map(&space,
-                       u64_c(0x0000000020000000),
-                       (usize)u64_c(0x80400000),
-                       SV39_PAGE_2M,
-                       SV39_FLAG_WRITE) &&
-             !sv39_map(&space,
-                       u64_c(0x0000000020000000),
-                       (usize)u64_c(0x80400000),
-                       SV39_PAGE_2M,
-                       0) &&
-             !sv39_map(&space,
-                       u64_c(0x0000000020000000),
-                       (usize)u64_c(0x0100000000000000),
-                       SV39_PAGE_2M,
-                       SV39_FLAG_READ);
+    passed =
+        passed &&
+        !sv39_map(&space,
+                  u64_c(0x0000008000000000),
+                  (usize)u64_c(0x80200000),
+                  SV39_PAGE_4K,
+                  SV39_FLAG_READ) &&
+        !sv39_map(&space,
+                  u64_c(0x0000000020000001),
+                  (usize)u64_c(0x80400000),
+                  SV39_PAGE_2M,
+                  SV39_FLAG_READ) &&
+        !sv39_map(&space,
+                  u64_c(0x0000000020000000),
+                  (usize)u64_c(0x80401000),
+                  SV39_PAGE_2M,
+                  SV39_FLAG_READ) &&
+        !sv39_map(&space,
+                  u64_c(0x0000000020000000),
+                  (usize)u64_c(0x80400000),
+                  SV39_PAGE_2M,
+                  SV39_FLAG_WRITE) &&
+        !sv39_map(&space, u64_c(0x0000000020000000), (usize)u64_c(0x80400000), SV39_PAGE_2M, 0) &&
+        !sv39_map(&space,
+                  u64_c(0x0000000020000000),
+                  (usize)u64_c(0x0100000000000000),
+                  SV39_PAGE_2M,
+                  SV39_FLAG_READ);
 
     passed = passed &&
              sv39_map(&space,
@@ -639,8 +611,7 @@ sv39_selftest(void)
                       SV39_FLAG_READ | SV39_FLAG_USER) &&
              sv39_validate(&space);
 
-    passed = passed &&
-             sv39_translate(&space, u64_c(0x0000000012345123), &translation) &&
+    passed = passed && sv39_translate(&space, u64_c(0x0000000012345123), &translation) &&
              translation.physical_address == (usize)u64_c(0x80234123) &&
              translation.page_size == SV39_PAGE_4K &&
              translation.flags == (SV39_FLAG_READ | SV39_FLAG_WRITE) &&
@@ -688,11 +659,10 @@ sv39_selftest(void)
                        (usize)u64_c(0x80400000),
                        u64_c(8192),
                        SV39_FLAG_READ) &&
-             sv39_validate(&space) && sv39_get_info(&space, &info) &&
-             info.leaf_entries == 4U && info.table_pages == 5U;
+             sv39_validate(&space) && sv39_get_info(&space, &info) && info.leaf_entries == 4U &&
+             info.table_pages == 5U;
 
-    passed = passed &&
-             sv39_unmap(&space, u64_c(0x0000000012345abc), &translation) &&
+    passed = passed && sv39_unmap(&space, u64_c(0x0000000012345abc), &translation) &&
              translation.page_size == SV39_PAGE_4K &&
              translation.physical_address == (usize)u64_c(0x80234abc) &&
              sv39_unmap(&space, u64_c(0x0000000020123456), &translation) &&
@@ -703,8 +673,7 @@ sv39_selftest(void)
              translation.physical_address == (usize)u64_c(0x81234567) &&
              sv39_unmap(&space, u64_c(0xffffffc000001abc), &translation) &&
              translation.page_size == SV39_PAGE_4K && sv39_validate(&space) &&
-             sv39_get_info(&space, &info) && info.leaf_entries == 0U &&
-             info.table_pages == 1U &&
+             sv39_get_info(&space, &info) && info.leaf_entries == 0U && info.table_pages == 1U &&
              !sv39_unmap(&space, u64_c(0x0000000012345000), NULL);
 
     if (!sv39_address_space_destroy(&space))

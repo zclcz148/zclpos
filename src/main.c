@@ -84,8 +84,7 @@ static bool        runtime_initialized;
 static u64         runtime_dispatches;
 static u64         runtime_idle_entries;
 
-#define CHARGE_BW_CONST(budget, period) \
-    (((budget) * BW_CAPACITY + (period) - 1) / (period))
+#define CHARGE_BW_CONST(budget, period) (((budget) * BW_CAPACITY + (period) - 1) / (period))
 _Static_assert(CHARGE_BW_CONST(300, 1000) == 300, "bandwidth rounding 1");
 _Static_assert(CHARGE_BW_CONST(1, 2000) == 1, "bandwidth rounds upward");
 _Static_assert(CHARGE_BW_CONST(1999, 2000) == 1000, "bandwidth cap");
@@ -125,8 +124,7 @@ admit(u64 period, u64 budget, u64 deadline)
     if (used + need > BW_CAPACITY)
         return EBUSY;
 
-    windows[free_slot] =
-        (Window){ .period = period, .budget = budget, .deadline = deadline };
+    windows[free_slot] = (Window){ .period = period, .budget = budget, .deadline = deadline };
     return 0;
 }
 
@@ -144,10 +142,8 @@ _Static_assert(offsetof(TrapFrame, a0) == 32, "TrapFrame.a0 offset mismatch");
 _Static_assert(offsetof(TrapFrame, a1) == 40, "TrapFrame.a1 offset mismatch");
 _Static_assert(offsetof(TrapFrame, a2) == 48, "TrapFrame.a2 offset mismatch");
 _Static_assert(offsetof(TrapFrame, a7) == 88, "TrapFrame.a7 offset mismatch");
-_Static_assert(offsetof(TrapFrame, mepc) == 128,
-               "TrapFrame.mepc offset mismatch");
-_Static_assert(offsetof(TrapFrame, mstatus) == 136,
-               "TrapFrame.mstatus offset mismatch");
+_Static_assert(offsetof(TrapFrame, mepc) == 128, "TrapFrame.mepc offset mismatch");
+_Static_assert(offsetof(TrapFrame, mstatus) == 136, "TrapFrame.mstatus offset mismatch");
 
 typedef struct {
     u64 ra, sp;
@@ -191,32 +187,32 @@ static u64  kernel_service_reserve_rt(u64 period, u64 budget, u64 deadline);
 static u64  kernel_service_rt_complete(void);
 static void schedule(bool voluntary_yield);
 
-extern void       trap_entry(void);
-extern void       trap_restore(void);
-extern void       switch_to(TaskContext* from, const TaskContext* to);
-extern u64        test_callee_saved(void);
-extern u64        test_interrupt_saved(u64 task_id, u64 required_preemptions);
-extern void       test_illegal_instruction16(void);
-extern void       test_load_access_fault(void);
-extern void       test_store_access_fault(void);
-extern const char exception_probe_fault_pc16[];
-extern const char exception_probe_resume_pc16[];
-extern const char exception_probe_load_fault_pc[];
-extern const char exception_probe_load_resume_pc[];
-extern const char exception_probe_store_fault_pc[];
-extern const char exception_probe_store_resume_pc[];
-extern char       __bss_start[];
-extern char       __bss_end[];
-extern char       __kernel_start[];
-extern char       __kernel_end[];
-extern char       __kernel_image_start[];
-extern char       __kernel_image_end[];
-extern char       __text_start[];
-extern char       __text_end[];
-extern char       __rodata_start[];
-extern char       __rodata_end[];
-extern char       __data_start[];
-extern char       __data_end[];
+extern void           trap_entry(void);
+extern void           trap_restore(void);
+extern void           switch_to(TaskContext* from, const TaskContext* to);
+extern u64            test_callee_saved(void);
+extern u64            test_interrupt_saved(u64 task_id, u64 required_preemptions);
+extern void           test_illegal_instruction16(void);
+extern void           test_load_access_fault(void);
+extern void           test_store_access_fault(void);
+extern const char     exception_probe_fault_pc16[];
+extern const char     exception_probe_resume_pc16[];
+extern const char     exception_probe_load_fault_pc[];
+extern const char     exception_probe_load_resume_pc[];
+extern const char     exception_probe_store_fault_pc[];
+extern const char     exception_probe_store_resume_pc[];
+extern char           __bss_start[];
+extern char           __bss_end[];
+extern char           __kernel_start[];
+extern char           __kernel_end[];
+extern char           __kernel_image_start[];
+extern char           __kernel_image_end[];
+extern char           __text_start[];
+extern char           __text_end[];
+extern char           __rodata_start[];
+extern char           __rodata_end[];
+extern char           __data_start[];
+extern char           __data_end[];
 extern _Noreturn void task_a_start(void);
 extern _Noreturn void task_b_start(void);
 
@@ -255,18 +251,12 @@ static u64
 runtime_reserve(size_t task_id, u64 period, u64 budget, u64 deadline)
 {
     if (!runtime_initialized) {
-        rt_scheduler_init(&runtime_scheduler,
-                          TASK_COUNT,
-                          BW_CAPACITY,
-                          PERIOD_MAX);
+        rt_scheduler_init(&runtime_scheduler, TASK_COUNT, BW_CAPACITY, PERIOD_MAX);
         runtime_initialized = true;
     }
 
-    const RtSchedulerResult result = rt_scheduler_reserve(&runtime_scheduler,
-                                                          task_id,
-                                                          period,
-                                                          budget,
-                                                          deadline);
+    const RtSchedulerResult result =
+        rt_scheduler_reserve(&runtime_scheduler, task_id, period, budget, deadline);
     if (result != RT_SCHEDULER_OK)
         return (u64)(i64)result;
 
@@ -277,12 +267,10 @@ runtime_reserve(size_t task_id, u64 period, u64 budget, u64 deadline)
         runtime_dispatches   = 0;
         runtime_idle_entries = 0;
 
-        const u64 util_a =
-            rt_scheduler_charge_permille(runtime_scheduler.tasks[0].budget,
-                                         runtime_scheduler.tasks[0].period);
-        const u64 util_b =
-            rt_scheduler_charge_permille(runtime_scheduler.tasks[1].budget,
-                                         runtime_scheduler.tasks[1].period);
+        const u64 util_a = rt_scheduler_charge_permille(runtime_scheduler.tasks[0].budget,
+                                                        runtime_scheduler.tasks[0].period);
+        const u64 util_b = rt_scheduler_charge_permille(runtime_scheduler.tasks[1].budget,
+                                                        runtime_scheduler.tasks[1].period);
         kputs("RT scheduler=EDF ACTIVE utilization-permille=");
         kputhex(util_a + util_b);
         kputs(" (A=");
@@ -301,9 +289,7 @@ runtime_account_current(size_t current, u64 now)
     if (!runtime_scheduler.active)
         return;
     const u64 previous_budget =
-        current < TASK_COUNT ?
-            runtime_scheduler.tasks[current].remaining_budget :
-            0;
+        current < TASK_COUNT ? runtime_scheduler.tasks[current].remaining_budget : 0;
     rt_scheduler_account(&runtime_scheduler, current, now);
     if (current < TASK_COUNT && previous_budget != 0 &&
         runtime_scheduler.tasks[current].remaining_budget == 0 &&
@@ -318,8 +304,7 @@ runtime_account_current(size_t current, u64 now)
 static u64
 runtime_complete_current(size_t task_id, u64 now)
 {
-    const RtSchedulerResult result =
-        rt_scheduler_complete(&runtime_scheduler, task_id, now);
+    const RtSchedulerResult result = rt_scheduler_complete(&runtime_scheduler, task_id, now);
     if (result != RT_SCHEDULER_OK)
         return (u64)(i64)result;
     if (runtime_scheduler.tasks[task_id].completed_jobs == 1) {
@@ -344,8 +329,7 @@ runtime_refresh_releases(u64 now)
             kputs("RT deadline-miss task=");
             kputc(i == 0 ? 'A' : 'B');
             kputs(" action=disabled\n");
-        } else if (runtime_scheduler.tasks[i].released_jobs >
-                       released_before[i] &&
+        } else if (runtime_scheduler.tasks[i].released_jobs > released_before[i] &&
                    released_before[i] == 1) {
             kputs("RT replenished task=");
             kputc(i == 0 ? 'A' : 'B');
@@ -364,8 +348,7 @@ runtime_pick_next(size_t current, bool voluntary_yield)
 static void
 runtime_rearm_timer(u64 now, size_t next_task)
 {
-    const u64 next_event =
-        rt_scheduler_next_event(&runtime_scheduler, now, next_task, INTERVAL);
+    const u64 next_event = rt_scheduler_next_event(&runtime_scheduler, now, next_task, INTERVAL);
     platform_clockevent_set_deadline(next_event);
 }
 
@@ -420,8 +403,7 @@ stack_guards_ok(size_t task_id)
                stack[STACK_WORDS - 1] == STACK_CANARY_A3;
     }
     return stack[0] == STACK_CANARY_B0 && stack[1] == STACK_CANARY_B1 &&
-           stack[STACK_WORDS - 2] == STACK_CANARY_B2 &&
-           stack[STACK_WORDS - 1] == STACK_CANARY_B3;
+           stack[STACK_WORDS - 2] == STACK_CANARY_B2 && stack[STACK_WORDS - 1] == STACK_CANARY_B3;
 }
 
 static bool
@@ -479,8 +461,7 @@ test_memory_boundaries(void)
     const usize idle_begin = (usize)idle_stack;
     const usize bytes      = sizeof(task0_stack);
     const usize idle_bytes = sizeof(idle_stack);
-    if ((a_begin & 15U) != 0 || (b_begin & 15U) != 0 ||
-        (idle_begin & 15U) != 0 ||
+    if ((a_begin & 15U) != 0 || (b_begin & 15U) != 0 || (idle_begin & 15U) != 0 ||
         (a_begin < b_begin + bytes && b_begin < a_begin + bytes) ||
         (a_begin < idle_begin + idle_bytes && idle_begin < a_begin + bytes) ||
         (b_begin < idle_begin + idle_bytes && idle_begin < b_begin + bytes))
@@ -497,22 +478,20 @@ test_memory_boundaries(void)
     *a_high       = u64_c(0xa11ce002);
     *b_low        = u64_c(0xb11ce001);
     *b_high       = u64_c(0xb11ce002);
-    const bool ok = *a_low == u64_c(0xa11ce001) &&
-                    *a_high == u64_c(0xa11ce002) &&
+    const bool ok = *a_low == u64_c(0xa11ce001) && *a_high == u64_c(0xa11ce002) &&
                     *b_low == u64_c(0xb11ce001) && *b_high == u64_c(0xb11ce002);
     volatile u64* idle_low     = &idle_stack[1];
     volatile u64* idle_high    = &idle_stack[IDLE_STACK_WORDS - 2];
     const u64     old_idle_low = *idle_low, old_idle_high = *idle_high;
     *idle_low          = u64_c(0x1d1e0001);
     *idle_high         = u64_c(0x1d1e0002);
-    const bool idle_ok = *idle_low == u64_c(0x1d1e0001) &&
-                         *idle_high == u64_c(0x1d1e0002);
-    *idle_low  = old_idle_low;
-    *idle_high = old_idle_high;
-    *a_low     = old_a_low;
-    *a_high    = old_a_high;
-    *b_low     = old_b_low;
-    *b_high    = old_b_high;
+    const bool idle_ok = *idle_low == u64_c(0x1d1e0001) && *idle_high == u64_c(0x1d1e0002);
+    *idle_low          = old_idle_low;
+    *idle_high         = old_idle_high;
+    *a_low             = old_a_low;
+    *a_high            = old_a_high;
+    *b_low             = old_b_low;
+    *b_high            = old_b_high;
     return ok && idle_ok;
 }
 
@@ -576,14 +555,9 @@ test_admission_abi(void)
     };
     static const u64 expected[6] = { EINVAL, 0, EBUSY, EINVAL, 0, EBUSY };
     for (size_t i = 0; i < 6; ++i) {
-        const u64 actual = i == 1 ?
-                               kernel_service_reserve_window(requests[i][0],
-                                                             requests[i][1],
-                                                             requests[i][2]) :
-                               syscall3(SYS_RESERVE_WINDOW,
-                                        requests[i][0],
-                                        requests[i][1],
-                                        requests[i][2]);
+        const u64 actual =
+            i == 1 ? kernel_service_reserve_window(requests[i][0], requests[i][1], requests[i][2]) :
+                     syscall3(SYS_RESERVE_WINDOW, requests[i][0], requests[i][1], requests[i][2]);
         if (actual != expected[i])
             return false;
     }
@@ -603,8 +577,8 @@ test_syscall_abi(void)
     const u64 inactive_complete = syscall1(SYS_RT_COMPLETE, 0);
     const u64 unknown           = syscall1(u64_c(999), 0);
     return yield_result == 0 && after >= before && direct_yield == 0 &&
-           direct_after >= direct_before && invalid_rt == EINVAL &&
-           inactive_complete == EINVAL && unknown == EINVAL;
+           direct_after >= direct_before && invalid_rt == EINVAL && inactive_complete == EINVAL &&
+           unknown == EINVAL;
 }
 
 static bool
@@ -615,69 +589,48 @@ test_one_exception_probe(size_t task_id,
                          u64   expected_cause,
                          u64   instruction_length)
 {
-    atomic_store_explicit(&exception_probe_seen[task_id],
-                          0,
-                          memory_order_relaxed);
-    atomic_store_explicit(&exception_probe_cause[task_id],
-                          0,
-                          memory_order_relaxed);
-    atomic_store_explicit(&exception_probe_pc[task_id],
-                          0,
-                          memory_order_relaxed);
-    atomic_store_explicit(&exception_probe_length[task_id],
-                          0,
-                          memory_order_relaxed);
+    atomic_store_explicit(&exception_probe_seen[task_id], 0, memory_order_relaxed);
+    atomic_store_explicit(&exception_probe_cause[task_id], 0, memory_order_relaxed);
+    atomic_store_explicit(&exception_probe_pc[task_id], 0, memory_order_relaxed);
+    atomic_store_explicit(&exception_probe_length[task_id], 0, memory_order_relaxed);
     atomic_store_explicit(&exception_probe_expected_cause[task_id],
                           expected_cause,
                           memory_order_relaxed);
-    atomic_store_explicit(&exception_probe_expected_pc[task_id],
-                          fault_pc,
-                          memory_order_relaxed);
-    atomic_store_explicit(&exception_probe_armed[task_id],
-                          1,
-                          memory_order_release);
+    atomic_store_explicit(&exception_probe_expected_pc[task_id], fault_pc, memory_order_relaxed);
+    atomic_store_explicit(&exception_probe_armed[task_id], 1, memory_order_release);
     probe();
-    atomic_store_explicit(&exception_probe_armed[task_id],
-                          0,
-                          memory_order_release);
+    atomic_store_explicit(&exception_probe_armed[task_id], 0, memory_order_release);
 
-    const u64 seen   = atomic_load_explicit(&exception_probe_seen[task_id],
-                                          memory_order_acquire);
-    const u64 cause  = atomic_load_explicit(&exception_probe_cause[task_id],
-                                           memory_order_relaxed);
-    const u64 pc     = atomic_load_explicit(&exception_probe_pc[task_id],
-                                        memory_order_relaxed);
-    const u64 length = atomic_load_explicit(&exception_probe_length[task_id],
-                                            memory_order_relaxed);
-    return seen == 1 && cause == expected_cause && pc == fault_pc &&
-           length == instruction_length && pc + length == resume_pc;
+    const u64 seen   = atomic_load_explicit(&exception_probe_seen[task_id], memory_order_acquire);
+    const u64 cause  = atomic_load_explicit(&exception_probe_cause[task_id], memory_order_relaxed);
+    const u64 pc     = atomic_load_explicit(&exception_probe_pc[task_id], memory_order_relaxed);
+    const u64 length = atomic_load_explicit(&exception_probe_length[task_id], memory_order_relaxed);
+    return seen == 1 && cause == expected_cause && pc == fault_pc && length == instruction_length &&
+           pc + length == resume_pc;
 }
 
 static bool
 test_exception_recovery(size_t task_id)
 {
     /* Exercise three architecturally distinct synchronous exception classes. */
-    const bool illegal_ok =
-        test_one_exception_probe(task_id,
-                                 test_illegal_instruction16,
-                                 (usize)exception_probe_fault_pc16,
-                                 (usize)exception_probe_resume_pc16,
-                                 2,
-                                 2);
-    const bool load_ok =
-        test_one_exception_probe(task_id,
-                                 test_load_access_fault,
-                                 (usize)exception_probe_load_fault_pc,
-                                 (usize)exception_probe_load_resume_pc,
-                                 5,
-                                 4);
-    const bool store_ok =
-        test_one_exception_probe(task_id,
-                                 test_store_access_fault,
-                                 (usize)exception_probe_store_fault_pc,
-                                 (usize)exception_probe_store_resume_pc,
-                                 7,
-                                 4);
+    const bool illegal_ok = test_one_exception_probe(task_id,
+                                                     test_illegal_instruction16,
+                                                     (usize)exception_probe_fault_pc16,
+                                                     (usize)exception_probe_resume_pc16,
+                                                     2,
+                                                     2);
+    const bool load_ok    = test_one_exception_probe(task_id,
+                                                  test_load_access_fault,
+                                                  (usize)exception_probe_load_fault_pc,
+                                                  (usize)exception_probe_load_resume_pc,
+                                                  5,
+                                                  4);
+    const bool store_ok   = test_one_exception_probe(task_id,
+                                                   test_store_access_fault,
+                                                   (usize)exception_probe_store_fault_pc,
+                                                   (usize)exception_probe_store_resume_pc,
+                                                   7,
+                                                   4);
     return illegal_ok && load_ok && store_ok;
 }
 
@@ -741,9 +694,8 @@ maybe_print_summary(void)
                                                  memory_order_relaxed))
         return;
 
-    const bool passed =
-        atomic_load_explicit(&task_passed[0], memory_order_acquire) &&
-        atomic_load_explicit(&task_passed[1], memory_order_acquire);
+    const bool passed = atomic_load_explicit(&task_passed[0], memory_order_acquire) &&
+                        atomic_load_explicit(&task_passed[1], memory_order_acquire);
     const usize flags = irq_save();
     kputs("\nSELFTEST RESULT: ");
     kputs(passed ? "PASS" : "FAIL");
@@ -763,29 +715,24 @@ run_task_tests(size_t task_id)
     const usize initial_sp           = cur_sp();
     const bool  initial_privilege_ok = (read_mstatus() & MSTATUS_MIE) != 0;
     const bool  callee_ok            = test_callee_saved() == 1;
-    const u64   async_result =
-        test_interrupt_saved((u64)task_id, OS_STRESS_PREEMPTIONS);
-    const bool async_ok = async_result == 1 &&
-                          atomic_load_explicit(&timer_preemptions[task_id],
-                                               memory_order_relaxed) >=
+    const u64   async_result         = test_interrupt_saved((u64)task_id, OS_STRESS_PREEMPTIONS);
+    const bool  async_ok             = async_result == 1 &&
+                          atomic_load_explicit(&timer_preemptions[task_id], memory_order_relaxed) >=
                               OS_STRESS_PREEMPTIONS;
     const bool exception_ok       = test_exception_recovery(task_id);
     const bool syscall_ok         = test_syscall_abi();
     const bool has_admission_test = task_id == 0;
-    const bool admission_ok = has_admission_test ? test_admission_abi() : true;
-    const u64* own_stack    = task_id == 0 ? task0_stack : task1_stack;
-    const bool stack_ok =
-        task_stack_pointer_ok(task_id, initial_sp) &&
-        task_stack_pointer_ok(task_id, cur_sp()) && cur_sp() == initial_sp &&
-        task_stack_pointer_ok(task_id,
-                              (usize)own_stack + STACK_WORDS * sizeof(u64) -
-                                  16U - sizeof(TrapFrame));
+    const bool admission_ok       = has_admission_test ? test_admission_abi() : true;
+    const u64* own_stack          = task_id == 0 ? task0_stack : task1_stack;
+    const bool stack_ok           = task_stack_pointer_ok(task_id, initial_sp) &&
+                          task_stack_pointer_ok(task_id, cur_sp()) && cur_sp() == initial_sp &&
+                          task_stack_pointer_ok(task_id,
+                                                (usize)own_stack + STACK_WORDS * sizeof(u64) - 16U -
+                                                    sizeof(TrapFrame));
     const bool guards_ok    = stack_guards_ok(task_id);
-    const bool privilege_ok = initial_privilege_ok &&
-                              (read_mstatus() & MSTATUS_MIE) != 0;
-    const bool passed = memory_layout_passed && stack_ok && guards_ok &&
-                        privilege_ok && callee_ok && async_ok && exception_ok &&
-                        syscall_ok && admission_ok;
+    const bool privilege_ok = initial_privilege_ok && (read_mstatus() & MSTATUS_MIE) != 0;
+    const bool passed       = memory_layout_passed && stack_ok && guards_ok && privilege_ok &&
+                        callee_ok && async_ok && exception_ok && syscall_ok && admission_ok;
 
     print_task_report(task_id == 0 ? 'A' : 'B',
                       memory_layout_passed,
@@ -807,22 +754,18 @@ run_task_tests(size_t task_id)
 static _Noreturn void
 runtime_task_loop(size_t task_id)
 {
-    const u64  period = task_id == 0 ? RT_PERIOD_A : RT_PERIOD_B;
-    const u64  budget = task_id == 0 ? RT_BUDGET_A : RT_BUDGET_B;
-    const bool bad_deadline =
-        kernel_service_reserve_rt(period, budget, period - 1) == EINVAL;
-    const bool bad_budget =
-        syscall3(SYS_RESERVE_RT, period, period + 1, period) == EINVAL;
+    const u64  period       = task_id == 0 ? RT_PERIOD_A : RT_PERIOD_B;
+    const u64  budget       = task_id == 0 ? RT_BUDGET_A : RT_BUDGET_B;
+    const bool bad_deadline = kernel_service_reserve_rt(period, budget, period - 1) == EINVAL;
+    const bool bad_budget   = syscall3(SYS_RESERVE_RT, period, period + 1, period) == EINVAL;
     /* Task A covers the direct API; task B keeps the legacy ECALL success
    * path covered in the M-mode regression profile. */
-    const u64 result = task_id == 0 ?
-                           kernel_service_reserve_rt(period, budget, period) :
-                           syscall3(SYS_RESERVE_RT, period, budget, period);
-    const u64 duplicate =
-        result == 0 ?
-            (task_id == 0 ? syscall3(SYS_RESERVE_RT, period, budget, period) :
-                            kernel_service_reserve_rt(period, budget, period)) :
-            EINVAL;
+    const u64  result        = task_id == 0 ? kernel_service_reserve_rt(period, budget, period) :
+                                              syscall3(SYS_RESERVE_RT, period, budget, period);
+    const u64  duplicate     = result == 0 ?
+                                   (task_id == 0 ? syscall3(SYS_RESERVE_RT, period, budget, period) :
+                                                   kernel_service_reserve_rt(period, budget, period)) :
+                                   EINVAL;
     const bool validation_ok = bad_deadline && bad_budget && duplicate == EBUSY;
 
     const usize flags = irq_save();
@@ -910,10 +853,9 @@ interrupt_init(void)
 static void
 schedule(bool voluntary_yield)
 {
-    const size_t cur =
-        atomic_load_explicit(&current_task, memory_order_relaxed);
-    const u64 now = platform_clocksource_read();
-    size_t    next;
+    const size_t cur = atomic_load_explicit(&current_task, memory_order_relaxed);
+    const u64    now = platform_clocksource_read();
+    size_t       next;
 
     if (runtime_scheduler.active) {
         runtime_account_current(cur, now);
@@ -978,9 +920,8 @@ static u64
 kernel_service_reserve_rt(u64 period, u64 budget, u64 deadline)
 {
     const usize  irq_state = irq_save();
-    const size_t current =
-        atomic_load_explicit(&current_task, memory_order_relaxed);
-    u64 result = EINVAL;
+    const size_t current   = atomic_load_explicit(&current_task, memory_order_relaxed);
+    u64          result    = EINVAL;
     if (current < TASK_COUNT) {
         result = runtime_reserve(current, period, budget, deadline);
         if (result == 0 && runtime_scheduler.active)
@@ -994,12 +935,10 @@ static u64
 kernel_service_rt_complete(void)
 {
     const usize  irq_state = irq_save();
-    const size_t current =
-        atomic_load_explicit(&current_task, memory_order_relaxed);
-    const u64 result =
-        runtime_scheduler.active ?
-            runtime_complete_current(current, platform_clocksource_read()) :
-            EINVAL;
+    const size_t current   = atomic_load_explicit(&current_task, memory_order_relaxed);
+    const u64    result    = runtime_scheduler.active ?
+                                 runtime_complete_current(current, platform_clocksource_read()) :
+                                 EINVAL;
     if (result == 0)
         schedule(false);
     irq_restore(irq_state);
@@ -1013,8 +952,7 @@ trap_handler(TrapFrame* frame)
     __asm__ volatile("csrr %0, mcause" : "=r"(cause));
     const bool   is_irq = (cause >> 63) != 0;
     const u64    code   = cause & u64_c(0xff);
-    const size_t cur =
-        atomic_load_explicit(&current_task, memory_order_relaxed);
+    const size_t cur    = atomic_load_explicit(&current_task, memory_order_relaxed);
 
     if (!trap_frame_ok(cur, frame) || !stack_guards_ok(cur)) {
         atomic_store_explicit(&fatal_trap_seen, true, memory_order_release);
@@ -1030,9 +968,7 @@ trap_handler(TrapFrame* frame)
     if (is_irq && code == 7) {
         (void)atomic_fetch_add_explicit(&ticks, 1, memory_order_relaxed);
         if (cur < TASK_COUNT)
-            (void)atomic_fetch_add_explicit(&timer_preemptions[cur],
-                                            1,
-                                            memory_order_relaxed);
+            (void)atomic_fetch_add_explicit(&timer_preemptions[cur], 1, memory_order_relaxed);
         schedule(false);
     } else if (!is_irq && code == CAUSE_M_ECALL) {
         frame->mepc += 4;
@@ -1044,12 +980,10 @@ trap_handler(TrapFrame* frame)
             frame->a0 = kernel_service_ticks();
             break;
         case SYS_RESERVE_WINDOW:
-            frame->a0 =
-                kernel_service_reserve_window(frame->a0, frame->a1, frame->a2);
+            frame->a0 = kernel_service_reserve_window(frame->a0, frame->a1, frame->a2);
             break;
         case SYS_RESERVE_RT:
-            frame->a0 =
-                kernel_service_reserve_rt(frame->a0, frame->a1, frame->a2);
+            frame->a0 = kernel_service_reserve_rt(frame->a0, frame->a1, frame->a2);
             break;
         case SYS_RT_COMPLETE:
             frame->a0 = kernel_service_rt_complete();
@@ -1059,30 +993,19 @@ trap_handler(TrapFrame* frame)
             break;
         }
     } else if (!is_irq && cur < TASK_COUNT &&
-               atomic_load_explicit(&exception_probe_armed[cur],
-                                    memory_order_acquire) != 0 &&
-               code ==
-                   atomic_load_explicit(&exception_probe_expected_cause[cur],
-                                        memory_order_relaxed) &&
+               atomic_load_explicit(&exception_probe_armed[cur], memory_order_acquire) != 0 &&
+               code == atomic_load_explicit(&exception_probe_expected_cause[cur],
+                                            memory_order_relaxed) &&
                frame->mepc ==
-                   atomic_load_explicit(&exception_probe_expected_pc[cur],
-                                        memory_order_relaxed) &&
+                   atomic_load_explicit(&exception_probe_expected_pc[cur], memory_order_relaxed) &&
                (code == 2 || code == 5 || code == 7)) {
         /* Recover only from the exact, task-local exception probe that was
      * armed. */
         const u64 length = code == 2 ? 2 : 4;
-        atomic_store_explicit(&exception_probe_cause[cur],
-                              code,
-                              memory_order_relaxed);
-        atomic_store_explicit(&exception_probe_pc[cur],
-                              frame->mepc,
-                              memory_order_relaxed);
-        atomic_store_explicit(&exception_probe_length[cur],
-                              length,
-                              memory_order_relaxed);
-        atomic_store_explicit(&exception_probe_seen[cur],
-                              1,
-                              memory_order_release);
+        atomic_store_explicit(&exception_probe_cause[cur], code, memory_order_relaxed);
+        atomic_store_explicit(&exception_probe_pc[cur], frame->mepc, memory_order_relaxed);
+        atomic_store_explicit(&exception_probe_length[cur], length, memory_order_relaxed);
+        atomic_store_explicit(&exception_probe_seen[cur], 1, memory_order_release);
         frame->mepc += length;
     } else {
         atomic_store_explicit(&fatal_trap_seen, true, memory_order_release);
@@ -1113,9 +1036,7 @@ kernel_main(const void* fdt_blob)
     kputs("MEMORY fdt-pointer=");
     kputhex((usize)fdt_blob);
     kputc('\n');
-    if (!memory_init((usize)fdt_blob,
-                     (usize)__kernel_start,
-                     (usize)__kernel_end)) {
+    if (!memory_init((usize)fdt_blob, (usize)__kernel_start, (usize)__kernel_end)) {
         kputs("MEMORY fdt-or-ram-discovery=FAIL error=");
         kputhex((u64)memory_last_init_error());
         kputc('\n');
@@ -1177,12 +1098,11 @@ kernel_main(const void* fdt_blob)
         .bss_start    = (usize)__bss_start,
         .bss_end      = (usize)__bss_end,
     };
-    const bool boot_vm_passed = boot_vm_build(&boot_vm_space,
-                                              &kernel_vm_layout,
-                                              platform_boot_vm_descriptor());
+    const bool boot_vm_passed =
+        boot_vm_build(&boot_vm_space, &kernel_vm_layout, platform_boot_vm_descriptor());
     BootVmInfo boot_vm_info;
-    const bool boot_vm_info_valid =
-        boot_vm_passed && boot_vm_get_info(&boot_vm_space, &boot_vm_info);
+    const bool boot_vm_info_valid = boot_vm_passed &&
+                                    boot_vm_get_info(&boot_vm_space, &boot_vm_info);
     kputs("MEMORY boot-vm-mappings=");
     kputs(boot_vm_info_valid ? "PASS" : "FAIL");
     if (boot_vm_info_valid) {
@@ -1211,16 +1131,14 @@ kernel_main(const void* fdt_blob)
     const bool heap_initialized = heap_init();
     const bool heap_test_passed = heap_initialized && heap_selftest();
     HeapInfo   heap_stats;
-    const bool heap_stats_valid = heap_test_passed &&
-                                  heap_get_info(&heap_stats);
-    const bool heap_passed = heap_stats_valid &&
-                             heap_stats.allocated_blocks == 0 &&
+    const bool heap_stats_valid = heap_test_passed && heap_get_info(&heap_stats);
+    const bool heap_passed      = heap_stats_valid && heap_stats.allocated_blocks == 0 &&
                              heap_stats.allocated_bytes == 0;
     SlabInfo   slab_stats;
     const bool slab_stats_valid = heap_passed && slab_get_info(&slab_stats);
     const bool slab_passed      = slab_stats_valid && slab_validate() &&
-                             slab_stats.allocated_objects == 0 &&
-                             slab_stats.pages == 0 && slab_stats.slabs == 0;
+                             slab_stats.allocated_objects == 0 && slab_stats.pages == 0 &&
+                             slab_stats.slabs == 0;
     kputs("MEMORY kernel-heap=");
     kputs(heap_passed ? "PASS" : "FAIL");
     if (heap_passed) {

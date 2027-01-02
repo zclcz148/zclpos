@@ -71,8 +71,7 @@ fail_timer(void)
 bool
 arch_s_timer_init(u64 interval_ticks)
 {
-    if (timer_initialized || interval_ticks == 0U ||
-        !sbi_is_extension_available(SBI_EXT_TIME))
+    if (timer_initialized || interval_ticks == 0U || !sbi_is_extension_available(SBI_EXT_TIME))
         return false;
 
     u64 now;
@@ -110,8 +109,7 @@ arch_s_timer_init_deadline(u64 first_deadline)
     if (timer_initialized || !sbi_is_extension_available(SBI_EXT_TIME))
         return false;
     u64 now;
-    if (!arch_s_timer_read_time(&now) || first_deadline <= now ||
-        !program_deadline(first_deadline))
+    if (!arch_s_timer_read_time(&now) || first_deadline <= now || !program_deadline(first_deadline))
         return false;
 #if defined(__riscv)
     __asm__ volatile("csrs sie, %0" : : "r"(SIE_STIE) : "memory");
@@ -136,8 +134,7 @@ arch_s_timer_init_deadline(u64 first_deadline)
 bool
 arch_s_timer_set_deadline(u64 deadline)
 {
-    if (!timer_initialized || !timer_event_driven || deadline == 0U ||
-        !program_deadline(deadline))
+    if (!timer_initialized || !timer_event_driven || deadline == 0U || !program_deadline(deadline))
         return false;
     timer_next_deadline = deadline;
     return true;
@@ -158,12 +155,10 @@ arch_s_timer_handle_interrupt(void)
     if (timer_event_driven) {
         /* One-shot mode records delivery; scheduling code must arm the next
      * event. */
-        const u64 lateness =
-            now > timer_next_deadline ? now - timer_next_deadline : 0U;
+        const u64 lateness = now > timer_next_deadline ? now - timer_next_deadline : 0U;
         if (lateness > timer_max_lateness_ticks)
             timer_max_lateness_ticks = lateness;
-        timer_total_lateness_ticks =
-            saturating_add_u64(timer_total_lateness_ticks, lateness);
+        timer_total_lateness_ticks    = saturating_add_u64(timer_total_lateness_ticks, lateness);
         timer_previous_interrupt_time = now;
         timer_next_deadline           = 0U;
         ++timer_tick_count;
@@ -189,8 +184,7 @@ arch_s_timer_handle_interrupt(void)
 
     if (lateness > timer_max_lateness_ticks)
         timer_max_lateness_ticks = lateness;
-    timer_total_lateness_ticks =
-        saturating_add_u64(timer_total_lateness_ticks, lateness);
+    timer_total_lateness_ticks = saturating_add_u64(timer_total_lateness_ticks, lateness);
     if (jitter > timer_max_jitter_ticks)
         timer_max_jitter_ticks = jitter;
     timer_previous_interrupt_time  = now;

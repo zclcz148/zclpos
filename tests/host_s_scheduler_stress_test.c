@@ -98,13 +98,8 @@ main(void)
             !arch_s_scheduler_add_task(&tasks[i]))
             return 2;
     }
-    if (!arch_s_task_init(&idle_task,
-                          idle_stack,
-                          sizeof(idle_stack),
-                          task_entry,
-                          NULL) ||
-        !arch_s_scheduler_set_idle_task(&idle_task) ||
-        !arch_s_scheduler_enable_timer_preemption())
+    if (!arch_s_task_init(&idle_task, idle_stack, sizeof(idle_stack), task_entry, NULL) ||
+        !arch_s_scheduler_set_idle_task(&idle_task) || !arch_s_scheduler_enable_timer_preemption())
         return 3;
 
     if (arch_s_scheduler_first_frame() != &tasks[0].context.frame)
@@ -113,8 +108,7 @@ main(void)
     size_t current = 0U;
     for (u64 tick = 0U; tick < STRESS_TIMER_INTERRUPTS; ++tick) {
         _Alignas(ARCH_S_TRAP_FRAME_ALIGNMENT) ArchSTrapFrame frame =
-            make_timer_frame(u64_c(0x1000) + tick * u64_c(4),
-                             (usize)(task_stacks[current] + 512U));
+            make_timer_frame(u64_c(0x1000) + tick * u64_c(4), (usize)(task_stacks[current] + 512U));
         const size_t    next     = (current + 1U) % STRESS_TASK_COUNT;
         ArchSTrapFrame* selected = s_trap_handler(&frame);
         if (selected != &tasks[next].context.frame)
